@@ -4,3 +4,4 @@ openpyxl
 waitress
 matplotlib
 pywebview>=5.0
+gunicorn 
