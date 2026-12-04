@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Login slips{% endblock %}
+{% block content %}
+<style>
+.slips{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.slip{background:#fff;border:1px dashed #6b7f85;border-radius:4px;padding:12px;break-inside:avoid;page-break-inside:avoid}
+.slip .top{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.slip .top img{width:44px;height:44px;object-fit:contain}
+.slip h3{margin:0;font-size:1rem}
+.slip dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-size:.95rem}
+.slip dt{color:var(--muted)}
+.slip dd{margin:0;font-weight:700;font-family:Consolas,"Courier New",monospace;font-size:1.05rem}
+@media print{
+  header,.noprint,.flash{display:none!important}
+  body{background:#fff}
+  main{max-width:none;margin:0;padding:0}
+  .slips{grid-template-columns:repeat(2,1fr)}
+}
+</style>
+<div class="card noprint">
+  <h1>Login slips ({{ credentials|length }})</h1>
+  <p><b>Passwords are shown only now.</b> Print the slips or download the Excel list before leaving this page.</p>
+  <div class="row" style="align-items:center">
+    <button type="button" onclick="window.print()">Print slips</button>
+    <form method="post" action="{{ url_for('students.download_credentials') }}" class="inline">
+      <input type="hidden" name="data" value="{{ data }}">
+      <button type="submit" class="secondary">Download Excel</button>
+    </form>
+    <a class="btn secondary" href="{{ back_url }}">{{ back_label }}</a>
+  </div>
+</div>
+<div class="slips">
+  {% for c in credentials %}
+  <div class="slip">
+    <div class="top">
+      <img src="{{ url_for('static', filename='logo.jpg') }}" alt="">
+      <h3>{{ c.full_name or c.username }}</h3>
+    </div>
+    <dl>
+      {% if c.class_name %}<dt>Class</dt><dd>{{ c.class_name }}</dd>{% endif %}
+      <dt>Website</dt><dd>{{ address }}</dd>
+      <dt>Username</dt><dd>{{ c.username }}</dd>
+      <dt>Password</dt><dd>{{ c.password }}</dd>
+    </dl>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

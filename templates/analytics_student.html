@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ user.full_name or user.username }}{% endblock %}
+{% block content %}
+<style>.bar{background:#e3eef0;border-radius:4px;height:16px;min-width:90px}.bar>i{display:block;height:100%;background:var(--teal);border-radius:4px}td.num,th.num{text-align:right}</style>
+<p><a href="javascript:history.back()">&larr; Back</a></p>
+<h1>{{ user.full_name or user.username }}</h1>
+<p class="muted">{{ user.username }} &middot; {{ user.class_name or 'no class' }}{% if overall is not none %} &middot; overall average {{ overall }}%{% endif %}</p>
+
+{% if subject_rows %}
+<div class="card">
+  <h2>By subject</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Subject</th><th class="num">Exams</th><th class="num">Average %</th><th>&nbsp;</th></tr>
+    {% for s in subject_rows %}
+    <tr><td>{{ s.subject }}</td><td class="num">{{ s.exams }}</td><td class="num"><b>{{ s.mean }}</b></td>
+        <td><div class="bar" role="img" aria-label="{{ s.mean }} percent"><i style="width:{{ s.mean }}%"></i></div></td></tr>
+    {% endfor %}
+  </table></div>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Exams</h2>
+  {% if history %}
+  <div class="table-wrap"><table>
+    <tr><th>Exam</th><th>Subject</th><th>Date</th><th class="num">Score</th><th class="num">%</th><th>Grade</th><th class="num">Class average</th><th class="num">Position</th></tr>
+    {% for h in history %}
+    <tr>
+      <td>{{ h.title }}</td><td>{{ h.subject }}</td><td>{{ (h.submitted_at or '')[:10] }}</td>
+      <td class="num">{% if h.pending %}Pending{% else %}{{ h.total_score|round(1) }} / {{ h.total_max|round(1) }}{% endif %}</td>
+      <td class="num"><b>{{ h.percentage if h.percentage is not none else '-' }}</b></td>
+      <td>{{ h.grade or '' }}</td>
+      <td class="num">{{ h.class_mean if h.class_mean is defined else '-' }}</td>
+      <td class="num">{% if h.position is defined %}{{ h.position }} of {{ h.of }}{% else %}-{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}<p>No submitted exams for this student{% if not session.is_admin %} in your subjects{% endif %}.</p>{% endif %}
+</div>
+{% endblock %}

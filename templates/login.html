@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<style>
+.login-bg{position:fixed;inset:0;z-index:-1;
+  background:linear-gradient(rgba(6,23,59,.32),rgba(6,23,59,.38)),url("{{ url_for('static', filename='asoas_background.jpg') }}") center 35%/cover no-repeat #0a434b}
+.login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.login-card{width:100%;max-width:380px;background:rgba(255,255,255,.94);border-radius:8px;padding:22px;
+  box-shadow:0 10px 40px rgba(0,0,0,.35)}
+</style>
+<div class="login-bg" aria-hidden="true"></div>
+<div class="login-wrap">
+  <div class="login-card">
+    <div style="text-align:center;margin-bottom:8px">
+      <img src="{{ url_for('static', filename='asoas_logo.png') }}" alt="ASO A'S CBT Exam Prep logo"
+           style="width:140px;height:auto">
+      <p class="muted" style="margin:6px 0 0">…Learn · Practice · Excel…</p>
+    </div>
+    <h1 style="text-align:center">Log in</h1>
+    {% with msgs = get_flashed_messages() %}
+      {% for m in msgs %}<div class="flash">{{ m }}</div>{% endfor %}
+    {% endwith %}
+    <form method="post">
+      <label for="username">Username</label>
+      <input id="username" name="username" autocomplete="username" required autofocus>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <label for="showpw" style="display:flex;gap:8px;align-items:center;font-weight:400;margin:8px 0 0">
+        <input id="showpw" type="checkbox" style="width:auto"> Show password</label>
+      <p><button type="submit" style="width:100%">Log in</button></p>
+    </form>
+  </div>
+</div>
+<script>
+  document.getElementById('showpw').addEventListener('change', function () {
+    document.getElementById('password').type = this.checked ? 'text' : 'password';
+  });
+</script>
+{% endblock %}

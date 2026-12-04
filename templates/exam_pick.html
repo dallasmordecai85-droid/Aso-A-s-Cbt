@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Make an exam{% endblock %}
+{% block content %}
+<h1>Make an exam from your chosen questions</h1>
+<div class="card">
+  <p><b>{{ name }}</b>: {{ n_obj }} objective question(s){% if n_theory %} and {{ n_theory }} theory question(s) worth {{ theory_marks }} marks{% endif %}.
+     Every student of this class gets exactly these questions, in a different order for each student.</p>
+  <form method="post" action="{{ url_for('exam_engine.create_picked_exam') }}">
+    {% for i in ids %}<input type="hidden" name="ids" value="{{ i }}">{% endfor %}
+    <div class="row">
+      <div style="flex:2;min-width:240px"><label for="title">Title</label><input id="title" name="title" value="{{ default_title }}" required></div>
+      <div><label for="duration">Total minutes</label><input id="duration" name="duration" type="number" min="1" value="{{ default_minutes }}"></div>
+      {% if n_obj %}<div><label for="obj_marks">Marks per objective question</label><input id="obj_marks" name="obj_marks" type="number" min="1" value="1"></div>{% endif %}
+    </div>
+    <p style="margin-top:14px"><button type="submit">Create exam</button>
+       <a class="btn secondary" href="{{ url_for('upload.question_bank') }}">Cancel</a></p>
+  </form>
+</div>
+<div class="card">
+  <h2>Questions in this exam</h2>
+  <div class="table-wrap"><table>
+    <tr><th>#</th><th>Type</th><th>Question</th><th>Marks</th></tr>
+    {% for q in rows %}
+    <tr><td>{{ loop.index }}</td><td>{{ q.qtype or 'objective' }}</td>
+        <td style="white-space:pre-wrap">{{ q.question }}</td>
+        <td>{% if q.qtype == 'theory' %}{{ q.marks }}{% else %}set above{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+</div>
+{% endblock %}

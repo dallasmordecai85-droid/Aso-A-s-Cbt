@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Edit teacher{% endblock %}
+{% block content %}
+<h1>Edit teacher</h1>
+<div class="card">
+  <form method="post">
+    <div class="row">
+      <div><label for="full_name">Full name</label><input id="full_name" name="full_name" value="{{ t.full_name }}" required></div>
+      <div><label for="username">Username</label><input id="username" name="username" value="{{ t.username }}" required autocomplete="off"></div>
+    </div>
+    <label>Subjects this teacher marks</label>
+    <p style="display:flex;flex-wrap:wrap;gap:6px 18px;margin:4px 0 10px">
+      {% for s in subjects %}<label style="font-weight:400;margin:0"><input type="checkbox" name="subjects" value="{{ s.id }}" style="width:auto" {{ 'checked' if s.id in mine }}> {{ s.name }}</label>{% endfor %}
+    </p>
+    <label for="password">New password (leave empty to keep the current one)</label>
+    <input id="password" name="password" autocomplete="off" placeholder="Type a new password">
+    <p class="row" style="align-items:center">
+      <button type="submit" name="action" value="save">Save changes</button>
+      <button type="submit" name="action" value="random" class="secondary"
+        onclick="return confirm('Give this teacher a new random password? The old password stops working.')">Save and give a new random password</button>
+      <a class="btn secondary" href="{{ url_for('teachers.teachers') }}">Cancel</a>
+    </p>
+  </form>
+</div>
+{% endblock %}

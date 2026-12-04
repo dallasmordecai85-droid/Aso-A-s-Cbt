@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Analytics{% endblock %}
+{% block content %}
+<h1>Analytics</h1>
+<div class="card">
+  <p class="muted">Choose an exam to see the class average, grades, ranking and how each question performed. Only submitted exams are counted.</p>
+  <form method="get" class="row">
+    <div><label for="subject">Subject</label>
+      <select id="subject" name="subject">
+        <option value="">All subjects</option>
+        {% for s in subjects %}<option value="{{ s.id }}" {{ 'selected' if s.id == subject_id }}>{{ s.name }}</option>{% endfor %}
+      </select></div>
+    <div><label for="cls">Class</label>
+      <select id="cls" name="cls">
+        <option value="">All classes</option>
+        <option value="JSS*" {{ 'selected' if class_name == 'JSS*' }}>All junior classes (JSS)</option>
+        <option value="SS*" {{ 'selected' if class_name == 'SS*' }}>All senior classes (SS)</option>
+        {% for c in classes %}<option value="{{ c }}" {{ 'selected' if c == class_name }}>{{ c }}</option>{% endfor %}
+      </select></div>
+    <div><label for="q">Title contains</label><input id="q" name="q" value="{{ text }}"></div>
+    <div><label for="archived" style="font-weight:400"><input id="archived" type="checkbox" name="archived" value="1" style="width:auto" {{ 'checked' if archived }}> Include archived</label></div>
+    <button type="submit">Filter</button>
+  </form>
+  <p style="margin-top:10px"><a class="btn secondary" href="{{ url_for('analytics.compare') }}">Compare classes and terms</a></p>
+</div>
+<div class="card">
+  {% if exams %}
+  <div class="table-wrap"><table>
+    <tr><th>Exam</th><th>Subject</th><th>Class</th><th>Students</th><th>Theory waiting</th><th></th></tr>
+    {% for e in exams %}
+    <tr>
+      <td>{{ e.title }}{% if e.archived %} <span class="tag">archived</span>{% endif %}</td>
+      <td>{{ e.subject }}</td><td>{{ e.class_name or 'all' }}</td><td>{{ e.sat }}</td>
+      <td>{% if e.pending %}<span class="tag closed">{{ e.pending }}</span>{% else %}0{% endif %}</td>
+      <td>{% if e.sat %}<a class="btn small" href="{{ url_for('analytics.exam_report', exam_id=e.id) }}">Analyse</a>{% else %}<span class="muted">nobody yet</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}<p>No exams match. Try another filter.</p>{% endif %}
+</div>
+{% endblock %}

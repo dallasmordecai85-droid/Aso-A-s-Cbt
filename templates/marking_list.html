@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Marking{% endblock %}
+{% block content %}
+<h1>Theory marking</h1>
+{% if mine is not none %}<p class="muted">You mark: <b>{{ mine or "no subject yet. Ask the administrator." }}</b></p>{% endif %}
+<div class="card">
+  <form method="get" class="row">
+    <div><label for="exam">Exam</label>
+    <select id="exam" name="exam">
+      <option value="">All exams with theory</option>
+      {% for e in exams %}<option value="{{ e.id }}" {{ 'selected' if e.id == exam_id }}>{{ e.title }}</option>{% endfor %}
+    </select></div>
+    <div><label for="cls">Class</label>
+    <select id="cls" name="cls">
+      <option value="">All classes</option>
+      <option value="JSS*" {{ 'selected' if class_name == 'JSS*' }}>All junior classes (JSS)</option>
+      <option value="SS*" {{ 'selected' if class_name == 'SS*' }}>All senior classes (SS)</option>
+      {% for c in classes %}<option value="{{ c }}" {{ 'selected' if c == class_name }}>{{ c }}</option>{% endfor %}
+    </select></div>
+    <div><label for="show">Show</label>
+    <select id="show" name="show">
+      <option value="waiting" {{ 'selected' if show != 'all' }}>Waiting to be marked</option>
+      <option value="all" {{ 'selected' if show == 'all' }}>All submitted (marked too)</option>
+    </select></div>
+    <button type="submit">Filter</button>
+  </form>
+</div>
+<div class="card">
+  {% if rows %}
+  <div class="table-wrap"><table>
+    <tr><th>Student</th><th>Class</th><th>Exam</th><th>Submitted</th><th>Theory</th><th>Marked by</th><th></th></tr>
+    {% for r in rows %}
+    <tr>
+      <td>{{ r.full_name }} <span class="muted">({{ r.username }})</span></td><td>{{ r.class_name }}</td><td>{{ r.title }}</td><td>{{ r.submitted_at }}</td>
+      <td>{% if r.theory_marked %}{{ '%g'|format(r.theory_score or 0) }} / {{ '%g'|format(r.theory_max) }}{% else %}<span class="tag closed">Waiting</span>{% endif %}</td>
+      <td class="muted">{{ r.marker or '' }}</td>
+      <td><a class="btn small" href="{{ url_for('theory.mark_attempt', attempt_id=r.attempt_id) }}">{{ 'Review' if r.theory_marked else 'Mark' }}</a></td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}<p>Nothing is waiting to be marked.</p>{% endif %}
+</div>
+{% endblock %}

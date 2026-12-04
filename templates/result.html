@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Result{% endblock %}
+{% block content %}
+<div class="card" style="max-width:480px;margin:40px auto;text-align:center">
+  <img src="{{ url_for('static', filename='logo.jpg') }}" alt="King of Kings Academy logo" style="width:100px;height:auto">
+  <h1>{{ att.title }}</h1>
+  <p class="muted">{{ att.subject }}</p>
+  <p style="font-size:1.2rem;margin:18px 0 6px;font-weight:700">Your exam has been submitted.</p>
+  <p class="muted">Thank you. Your result will be given to you by your teacher.</p>
+  <p><a class="btn" href="{{ url_for('student_exam.student_dashboard') }}">Back to my exams</a></p>
+</div>
+{% endblock %}

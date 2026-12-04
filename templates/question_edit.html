@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Edit question{% endblock %}
+{% block content %}
+<h1>Edit {{ 'theory' if q.qtype == 'theory' else 'objective' }} question</h1>
+<div class="card">
+  <form method="post">
+    <div class="row">
+      <div><label for="subject_id">Subject</label>
+        <select id="subject_id" name="subject_id">
+          {% for s in subjects %}<option value="{{ s.id }}" {{ 'selected' if s.id == q.subject_id }}>{{ s.name }}</option>{% endfor %}
+        </select></div>
+      <div><label for="class_name">Class</label><input id="class_name" name="class_name" list="classes" value="{{ q.class_name }}" required></div>
+      {% if q.qtype == 'theory' %}
+      <div><label for="marks">Marks</label><input id="marks" name="marks" type="number" min="1" value="{{ q.marks }}" required></div>
+      {% else %}
+      <div><label for="answer">Correct answer</label>
+        <select id="answer" name="answer">
+          {% for k in ['A','B','C','D'] %}<option value="{{ k }}" {{ 'selected' if k == q.correct }}>{{ k }}</option>{% endfor %}
+        </select></div>
+      {% endif %}
+    </div>
+    <label for="topic">Topic (optional, used by the analytics, for example "Acids and bases")</label>
+    <input id="topic" name="topic" value="{{ q.topic or '' }}" maxlength="60">
+    <label for="question">Question</label>
+    <textarea id="question" name="question" rows="4" required>{{ q.question }}</textarea>
+    {% if q.qtype == 'theory' %}
+    <label for="guide">Marking guide / worked solution (used for feedback after release)</label>
+    <textarea id="guide" name="guide" rows="4">{{ q.guide }}</textarea>
+    {% else %}
+    <label for="guide">Worked solution / explanation (released to students with their feedback)</label>
+    <textarea id="guide" name="guide" rows="6" placeholder="For calculations: show formula, values substituted, steps, units, and final answer. For concepts: explain why the correct option is right.">{{ q.guide or '' }}</textarea>
+    <label for="a">Option A</label><input id="a" name="a" value="{{ q.option_a }}" required>
+    <label for="b">Option B</label><input id="b" name="b" value="{{ q.option_b }}" required>
+    <label for="c">Option C</label><input id="c" name="c" value="{{ q.option_c }}" required>
+    <label for="d">Option D</label><input id="d" name="d" value="{{ q.option_d }}" required>
+    {% endif %}
+    <p><button type="submit">Save question</button>
+       <a class="btn secondary" href="{{ url_for('upload.question_bank') }}">Cancel</a></p>
+  </form>
+</div>
+<datalist id="classes"><option value="JSS1"><option value="JSS2"><option value="JSS3"><option value="SS1"><option value="SS2"><option value="SS3"></datalist>
+{% endblock %}

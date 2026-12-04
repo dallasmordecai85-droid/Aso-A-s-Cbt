@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Mark theory{% endblock %}
+{% block content %}
+<style>
+.ans{white-space:pre-wrap;border:1px solid var(--line);border-radius:6px;background:#f7fafb;padding:10px;margin:6px 0 10px}
+.guide{border-left:4px solid var(--teal);padding:6px 10px;background:#eef6f7;margin:6px 0;white-space:pre-wrap}
+</style>
+<h1>{{ att.full_name }} <span class="muted">({{ att.username }})</span></h1>
+<p class="muted">{{ att.title }} · {{ att.subject }}{% if att.class_name %} · {{ att.class_name }}{% endif %}</p>
+<form method="post">
+  <input type="hidden" name="stamp" value="{{ att.marked_at or '' }}">
+  {% for q in qs %}
+  <div class="card">
+    <p class="muted">Question {{ loop.index }} · {{ q.marks }} mark{{ 's' if q.marks != 1 }}</p>
+    <p style="font-weight:600">{{ q.text }}</p>
+    {% if q.guide %}<div class="guide"><b>Marking guide:</b> {{ q.guide }}</div>{% endif %}
+    <label>Student's answer</label>
+    <div class="ans">{% if q.answer.strip() %}{{ q.answer }}{% else %}<span class="muted">(no answer)</span>{% endif %}</div>
+    <label for="mark_{{ q.id }}">Marks awarded (0 to {{ q.marks }})</label>
+    <input id="mark_{{ q.id }}" name="mark_{{ q.id }}" type="number" min="0" max="{{ q.marks }}" step="0.5"
+           value="{% if q.input is defined %}{{ q.input }}{% elif q.awarded is not none %}{{ '%g'|format(q.awarded) }}{% endif %}" style="max-width:140px">
+  </div>
+  {% endfor %}
+  <p class="row" style="align-items:center">
+    <button type="submit" name="action" value="save">Save marks</button>
+    <button type="submit" name="action" value="next" class="secondary">Save and go to the next student</button>
+    <a class="btn secondary" href="{{ url_for('theory.marking_list') }}">Back to the list</a>
+  </p>
+  <p class="muted">Theory total so far: <b>{{ '%g'|format(att.theory_score or 0) }} / {{ '%g'|format(att.theory_max) }}</b>
+     {% if att.theory_marked %}· fully marked{% else %}· leave a box empty if you are not done with that question{% endif %}</p>
+</form>
+{% endblock %}

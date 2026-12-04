@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Subjects{% endblock %}
+{% block content %}
+<h1>Subjects</h1>
+
+<div class="card">
+  <h2>Add a subject</h2>
+  <p class="muted">Type one subject per line, for example when the ministry adds a new subject. After adding it, upload its questions from the dashboard (you can choose the subject there if your file has no subject column).</p>
+  <form method="post" action="{{ url_for('subjects.add_subjects') }}">
+    <label for="names">Subject name(s)</label>
+    <textarea id="names" name="names" rows="3" required placeholder="Civic Education&#10;Digital Technology"></textarea>
+    <p><button type="submit">Add</button></p>
+  </form>
+</div>
+
+<div class="card">
+  <h2>{{ subjects|length }} subject(s)</h2>
+  {% if subjects %}
+  <div class="table-wrap"><table>
+    <tr><th>Subject</th><th>Objective questions</th><th>Theory questions</th><th>Exams</th><th></th></tr>
+    {% for s in subjects %}
+    <tr>
+      <td><form method="post" action="{{ url_for('subjects.rename_subject', sid=s.id) }}" class="row" style="align-items:center">
+        <input name="name" value="{{ s.name }}" aria-label="Name of subject {{ s.name }}" maxlength="60">
+        <button class="small secondary">Rename</button></form></td>
+      <td>{{ s.obj_count }}</td><td>{{ s.theory_count }}</td><td>{{ s.exam_count }}</td>
+      <td style="white-space:nowrap">
+        <a class="btn small secondary" href="{{ url_for('upload.question_bank', subject=s.id) }}">Questions</a>
+        {% if s.obj_count + s.theory_count + s.exam_count == 0 %}
+        <form method="post" class="inline" action="{{ url_for('subjects.delete_subject', sid=s.id) }}"
+              onsubmit="return confirm('Remove the subject {{ s.name|e }}?')"><button class="small danger">Remove</button></form>
+        {% else %}<span class="muted">in use</span>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  <p class="muted">A subject can only be removed when it has no questions and no exams, so nothing is lost by accident.</p>
+  {% endif %}
+</div>
+{% endblock %}

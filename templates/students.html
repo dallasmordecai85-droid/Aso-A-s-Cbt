@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Students{% endblock %}
+{% block content %}
+<h1>Students</h1>
+
+<div class="card">
+  <h2>Create students from names and print login slips</h2>
+  <p class="muted">Upload a list of names (Excel or CSV) or type them. The system creates a username (like STU001) and a random password for each student, then shows login slips to print.
+  The file needs a column of names (for example <b>full_name</b>) and, if it covers several classes, a <b>class</b> column.
+  <a href="{{ url_for('static', filename='sample_names.csv') }}">Download a sample</a>.</p>
+  <form method="post" action="{{ url_for('students.generate_students') }}" enctype="multipart/form-data">
+    <label for="nfile">Names file (Excel or CSV)</label>
+    <input id="nfile" type="file" name="file" accept=".csv,.xlsx,.xls">
+    <label for="names">Or type names, one per line</label>
+    <textarea id="names" name="names" rows="5" placeholder="Amina Yusuf&#10;Chinedu Okafor&#10;Grace Danjuma"></textarea>
+    <div class="row">
+      <div><label for="gclass">Class (for names that have no class in the file)</label><input id="gclass" name="class_name" list="classes" placeholder="SS3"></div>
+      <div><label for="prefix">Username starts with (optional)</label><input id="prefix" name="prefix" maxlength="10" placeholder="empty = class, e.g. SS3001"></div>
+      <button type="submit">Create and show login slips</button>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <h2>New passwords</h2>
+  <p class="muted">Use this for students you added earlier. Their old passwords stop working. Passwords are only visible right after they are generated, so print or download the slips straight away. Leave the class empty to change everyone.</p>
+  <form method="post" action="{{ url_for('students.regenerate_passwords') }}" class="row"
+        onsubmit="return confirm('Replace the passwords? Old passwords will stop working.')">
+    <div><label for="rclass">Only this class (optional)</label><input id="rclass" name="class_name" list="classes" placeholder="e.g. SS3, or SS* for all senior"></div>
+    <button type="submit" class="secondary">Generate new passwords</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Add one student</h2>
+  <form method="post" action="{{ url_for('students.add_one_student') }}" class="row">
+    <div><label for="username">Username / reg. number</label><input id="username" name="username" required></div>
+    <div><label for="full_name">Full name</label><input id="full_name" name="full_name"></div>
+    <div><label for="aclass">Class</label><input id="aclass" name="class_name" list="classes" placeholder="SS3" required></div>
+    <div><label for="password">Password (default: username)</label><input id="password" name="password"></div>
+    <button type="submit">Add student</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Upload many students</h2>
+  <p class="muted">Excel or CSV with columns: username, full_name, class, password (all but username are optional).
+  <a href="{{ url_for('static', filename='sample_students.csv') }}">Download a sample</a>.</p>
+  <form method="post" action="{{ url_for('students.upload_students') }}" enctype="multipart/form-data" class="row">
+    <div><label for="sfile">Student file</label><input id="sfile" type="file" name="file" accept=".csv,.xlsx,.xls" required></div>
+    <div><label for="sclass">Class (if the file has no class column)</label><input id="sclass" name="class_name" list="classes" placeholder="SS3"></div>
+    <button type="submit">Upload students</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Students without a class</h2>
+  <p class="muted">Students with no class cannot enter exams that are set for a class. Put all of them in one class here, or set each student's class in the list below.</p>
+  <form method="post" action="{{ url_for('students.set_class_bulk') }}" class="row">
+    <div><label for="bclass">Class</label><input id="bclass" name="class_name" list="classes" placeholder="SS3" required></div>
+    <button type="submit" class="secondary">Place them in this class</button>
+  </form>
+</div>
+
+<div class="card">
+  <form method="get" class="row" style="margin-bottom:10px">
+    <div><label for="cls">Show class</label>
+    <select id="cls" name="cls">
+      <option value="">All classes</option>
+      <option value="JSS*" {{ 'selected' if class_name == 'JSS*' }}>All junior classes (JSS)</option>
+      <option value="SS*" {{ 'selected' if class_name == 'SS*' }}>All senior classes (SS)</option>
+      {% for c in classes %}<option value="{{ c }}" {{ 'selected' if c == class_name }}>{{ c }}</option>{% endfor %}
+    </select></div>
+    <button type="submit">Filter</button>
+  </form>
+  <h2>{{ students|length }} student(s)</h2>
+  {% if students %}
+  <form id="bulkDel" method="post" action="{{ url_for('students.delete_selected_students') }}"
+        onsubmit="return confirm('Remove the ticked students? Their exam results are deleted too. Download the results Excel first if you need them.')"></form>
+  {% if class_name and '*' not in class_name %}
+  <form id="delClass" method="post" action="{{ url_for('students.delete_class') }}"
+        onsubmit="return confirm('Remove ALL students of {{ class_name }}? Their exam results are deleted too. Download the results Excel first if you need them.')">
+    <input type="hidden" name="cls" value="{{ class_name }}">
+  </form>
+  {% endif %}
+  <div class="row" style="margin-bottom:8px;align-items:center">
+    <label style="margin:0;font-weight:400;flex:0 0 auto"><input type="checkbox" id="selAll" style="width:auto"> Select all shown</label>
+    <button form="bulkDel" class="small danger" type="submit">Remove ticked students</button>
+    {% if class_name and '*' not in class_name %}<button form="delClass" class="small danger" type="submit">Remove the whole {{ class_name }} class</button>{% endif %}
+  </div>
+  <div class="table-wrap"><table>
+    <tr><th></th><th>Username</th><th>Name</th><th>Class</th><th>Edit</th><th></th></tr>
+    {% for s in students %}
+    <tr>
+      <td><input type="checkbox" class="pick" name="ids" value="{{ s.id }}" form="bulkDel" aria-label="Select {{ s.username }}" style="width:auto"></td>
+      <td>{{ s.username }}</td><td>{{ s.full_name }}</td>
+      <td><form method="post" action="{{ url_for('students.set_class', uid=s.id) }}" class="row" style="align-items:center">
+        <input name="class_name" list="classes" value="{{ s.class_name }}" aria-label="Class for {{ s.username }}" style="max-width:90px">
+        <button class="small secondary">Save</button></form></td>
+      <td><a class="btn small secondary" href="{{ url_for('students.edit_student', uid=s.id) }}">Edit / reset password</a></td>
+      <td><form method="post" class="inline" action="{{ url_for('students.delete_student', uid=s.id) }}"
+           onsubmit="return confirm('Remove {{ s.username }}? Their exam results are deleted too.')"><button class="small danger">Remove</button></form></td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  <script>
+    document.getElementById('selAll').addEventListener('change', function () {
+      document.querySelectorAll('.pick').forEach(function (b) { b.checked = this.checked; }, this);
+    });
+  </script>
+  {% endif %}
+</div>
+<datalist id="classes"><option value="JSS1"><option value="JSS2"><option value="JSS3"><option value="SS1"><option value="SS2"><option value="SS3"></datalist>
+{% endblock %}

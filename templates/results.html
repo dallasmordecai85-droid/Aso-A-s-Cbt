@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Results{% endblock %}
+{% block content %}
+<h1>Results</h1>
+<div class="card">
+  <form method="get" class="row">
+    <div><label for="subject">Subject</label>
+    <select id="subject" name="subject">
+      <option value="">All subjects</option>
+      {% for s in subjects %}<option value="{{ s.id }}" {{ 'selected' if s.id == subject_id }}>{{ s.name }}</option>{% endfor %}
+    </select></div>
+    <div><label for="exam">Exam</label>
+    <select id="exam" name="exam">
+      <option value="">All exams</option>
+      {% for e in exams %}<option value="{{ e.id }}" {{ 'selected' if e.id == exam_id }}>{{ e.title }} ({{ e.subject }})</option>{% endfor %}
+    </select></div>
+    <div><label for="cls">Class</label>
+    <select id="cls" name="cls">
+      <option value="">All classes</option>
+      <option value="JSS*" {{ 'selected' if class_name == 'JSS*' }}>All junior classes (JSS)</option>
+      <option value="SS*" {{ 'selected' if class_name == 'SS*' }}>All senior classes (SS)</option>
+      {% for c in classes %}<option value="{{ c }}" {{ 'selected' if c == class_name }}>{{ c }}</option>{% endfor %}
+    </select></div>
+    <button type="submit">Filter</button>
+    <a class="btn secondary" href="{{ url_for('results.export_results', subject=subject_id or '', exam=exam_id or '', cls=class_name or '') }}">Download Excel</a>
+    {% if exam_id %}<a class="btn secondary" href="{{ url_for('analytics.exam_report', exam_id=exam_id) }}">Analyse this exam</a>{% endif %}
+  </form>
+  <p class="muted">The Excel file has a separate sheet for each subject. Archived exams are not in the Exam list, but their results are still here.</p>
+</div>
+<div class="card">
+  {% if rows %}
+  <div class="table-wrap"><table>
+    <tr><th>Subject</th><th>Class</th><th>Student</th><th>Exam</th><th>Objective</th><th>Theory</th><th>Total</th><th>%</th><th>Submitted</th><th>Student visibility</th><th></th></tr>
+    {% for r in rows %}
+    <tr>
+      <td>{{ r.subject }}</td><td>{{ r.class_name }}</td><td>{{ r.full_name }} <span class="muted">({{ r.username }})</span></td>
+      <td>{{ r.title }}</td>
+      <td>{{ '%g'|format(r.obj_score) }} / {{ '%g'|format(r.obj_max) }}</td>
+      <td>{% if not r.has_theory %}-{% elif r.pending %}<a href="{{ url_for('theory.mark_attempt', attempt_id=r.attempt_id) }}">Pending: mark</a>{% else %}{{ '%g'|format(r.theory_score) }} / {{ '%g'|format(r.theory_max) }}{% endif %}</td>
+      <td>{% if r.pending %}Pending{% else %}{{ '%g'|format(r.total_score) }} / {{ '%g'|format(r.total_max) }}{% endif %}</td>
+      <td>{{ '' if r.percentage is none else r.percentage }}</td><td>{{ r.submitted_at }}</td>
+      <td><form method="post" class="inline" action="{{ url_for('results.release_result', attempt_id=r.attempt_id) }}">
+           <input type="hidden" name="publish" value="{{ 0 if r.result_published else 1 }}">
+           <button class="small {{ 'secondary' if r.result_published else '' }}">{{ 'Withdraw' if r.result_published else 'Release result' }}</button>
+           {% if r.result_published %}<span class="tag open">Released</span>{% else %}<span class="tag">Hidden</span>{% endif %}
+         </form></td>
+      <td><form method="post" class="inline" action="{{ url_for('results.reset_attempt', attempt_id=r.attempt_id) }}"
+           onsubmit="return confirm('Clear this result so the student can retake the exam?')">
+           <button class="small danger">Allow retake</button></form></td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}<p>No submitted results match this filter yet.</p>{% endif %}
+</div>
+{% endblock %}

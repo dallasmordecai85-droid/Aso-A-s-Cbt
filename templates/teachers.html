@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Teachers{% endblock %}
+{% block content %}
+<h1>Teachers</h1>
+<div class="card">
+  <h2>Add a teacher</h2>
+  <p class="muted">A teacher logs in with their own username and password, and only sees the theory answers of the subjects you choose. They cannot see students' passwords, results or any other page, and they cannot change login details. Only you can.</p>
+  <form method="post" action="{{ url_for('teachers.add_teacher') }}">
+    <div class="row">
+      <div><label for="full_name">Full name</label><input id="full_name" name="full_name" required></div>
+      <div><label for="username">Username</label><input id="username" name="username" required autocomplete="off"></div>
+      <div><label for="password">Password (leave empty for a random one)</label><input id="password" name="password" autocomplete="off"></div>
+    </div>
+    <label>Subjects this teacher marks</label>
+    <p style="display:flex;flex-wrap:wrap;gap:6px 18px;margin:4px 0 10px">
+      {% for s in subjects %}<label style="font-weight:400;margin:0"><input type="checkbox" name="subjects" value="{{ s.id }}" style="width:auto"> {{ s.name }}</label>{% endfor %}
+    </p>
+    <button type="submit">Add teacher</button>
+  </form>
+</div>
+<div class="card">
+  <h2>{{ teachers|length }} teacher(s)</h2>
+  {% if teachers %}
+  <div class="table-wrap"><table>
+    <tr><th>Name</th><th>Username</th><th>Subjects</th><th></th></tr>
+    {% for t in teachers %}
+    <tr><td>{{ t.full_name }}</td><td>{{ t.username }}</td><td>{{ t.subjects or '' }}</td>
+      <td style="white-space:nowrap"><a class="btn small secondary" href="{{ url_for('teachers.edit_teacher', uid=t.id) }}">Edit / reset password</a>
+        <form method="post" class="inline" action="{{ url_for('teachers.delete_teacher', uid=t.id) }}"
+          onsubmit="return confirm('Remove this teacher? Marks already given are kept.')"><button class="small danger">Remove</button></form></td></tr>
+    {% endfor %}
+  </table></div>
+  {% else %}<p class="muted">No teachers yet. You (the administrator) can mark every subject.</p>{% endif %}
+</div>
+{% endblock %}

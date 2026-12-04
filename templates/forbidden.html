@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}No access{% endblock %}
+{% block content %}
+<div class="card" style="max-width:520px;margin:40px auto;text-align:center">
+  <h1>You do not have access to this page</h1>
+  <p class="muted">Ask the administrator if you need it.</p>
+  <p>{% if session.role == 'teacher' %}<a class="btn" href="{{ url_for('theory.marking_list') }}">Go to marking</a>
+     {% elif session.role == 'student' %}<a class="btn" href="{{ url_for('student_exam.student_dashboard') }}">Go to my exams</a>
+     {% else %}<a class="btn" href="{{ url_for('auth.login') }}">Log in</a>{% endif %}</p>
+</div>
+{% endblock %}

@@ -1,0 +1,225 @@
+{% extends "base.html" %}
+{% block title %}{{ att.title }}{% endblock %}
+{% block content %}
+<style>
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+#timer{font-size:1.4rem;font-weight:700;font-variant-numeric:tabular-nums;padding:4px 12px;border-radius:4px;background:#e3eef0}
+#timer.low{background:#fde8d4;color:var(--amber)}
+.qtext{font-size:1.15rem;margin:0 0 14px;white-space:pre-wrap}
+.opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-bottom:8px;cursor:pointer;font-weight:400;margin-top:0}
+.opt:hover{background:#f1f7f8}
+.opt.chosen{border-color:var(--teal);background:#e3f1f3}
+.opt input{width:auto;margin-top:5px}
+.opt .letter{font-weight:700;min-width:1.4em}
+.nav{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.nav button{width:42px;height:38px;padding:0;background:#fff;color:var(--ink);border:1px solid var(--line)}
+.nav button.answered{background:var(--teal);color:#fff;border-color:var(--teal)}
+.nav button.current{outline:3px solid #f2a33a}
+.navhead{font-weight:700;margin:12px 0 2px}
+.controls{display:flex;justify-content:space-between;gap:10px;margin-top:14px}
+#theoryText{min-height:220px;resize:vertical}
+#saveStatus{margin:4px 0 0}
+.section{display:inline-block;padding:2px 10px;border-radius:10px;background:#e3eef0;font-weight:700;font-size:.85rem}
+.identity{display:flex;align-items:center;gap:14px;padding:12px 16px;margin-bottom:14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.identity img{width:76px;height:92px;object-fit:cover;border-radius:10px;border:2px solid var(--line)}
+.identity .placeholder{width:76px;height:92px;border-radius:10px;display:grid;place-items:center;background:#dbe8f5;color:#17365e;font-size:1.7rem;font-weight:800}
+.identity h3{margin:0 0 4px}.identity p{margin:3px 0;color:var(--muted)}
+</style>
+
+<div class="identity">
+  {% if student_photo_url %}<img src="{{ student_photo_url }}" alt="Your registered identity photo">{% else %}<div class="placeholder" aria-label="No photo uploaded">{{ student_initials }}</div>{% endif %}
+  <div><h3>Identity check</h3><p><strong>{{ student_name }}</strong></p><p>Username: {{ student_username }} · Class: {{ student_class or 'Not set' }}</p><p class="muted"><strong>Invigilator:</strong> please compare the candidate with this registered photo before permitting the exam. Candidate: confirm this is your profile.</p></div>
+</div>
+<div class="flash" style="border-left:4px solid #c0392b"><b>Exam security notice:</b> Leaving this exam tab, minimizing the browser, or switching to another app will automatically submit your exam. Keep this page active until you finish.</div>
+<div class="top">
+  <div><b>{{ att.title }}</b> <span class="muted">· {{ att.subject }}</span></div>
+  <div id="timer" role="timer" aria-live="off">--:--</div>
+</div>
+
+<div class="card">
+  <p><span class="section" id="section"></span> <span class="muted" id="counter"></span></p>
+  <p class="qtext" id="qtext"></p>
+  <div id="options"></div>
+  <div id="theoryBox" hidden>
+    <p class="muted" id="marksNote"></p>
+    <label for="theoryText">Type your answer here</label>
+    <textarea id="theoryText" maxlength="10000"></textarea>
+    <p class="muted" id="saveStatus" aria-live="polite"></p>
+  </div>
+  <div class="controls">
+    <button class="secondary" id="prev" type="button">Previous</button>
+    <button id="next" type="button">Next</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Questions</h2>
+  <div id="nav"></div>
+  <form method="post" id="submitForm" action="{{ url_for('student_exam.submit_exam', attempt_id=att.id) }}" style="margin-top:16px">
+    <button type="submit" id="submitBtn" class="danger">Submit exam</button>
+  </form>
+</div>
+
+<script>
+const ATTEMPT = {{ att.id }};
+const QUESTIONS = {{ questions|tojson }};
+const SAVED = {{ saved|tojson }};
+const TEXTS = {{ texts|tojson }};
+let remaining = {{ remaining }};
+let idx = 0;
+const answers = {};            // objective: question id -> letter
+const texts = {};              // theory: question id -> typed answer
+for (const k in SAVED) answers[k] = SAVED[k];
+for (const k in TEXTS) texts[k] = TEXTS[k];
+const dirty = {};              // theory answers typed but not saved yet
+let saveTimer = null;
+
+const $ = id => document.getElementById(id);
+const hasObj = QUESTIONS.some(q => q.type === 'objective');
+const hasTheory = QUESTIONS.some(q => q.type === 'theory');
+
+function sectionName(q) {
+  if (q.type === 'objective') return hasTheory ? 'Section A: Objective' : 'Objective';
+  return hasObj ? 'Section B: Theory' : 'Theory';
+}
+function isAnswered(q) {
+  return q.type === 'objective' ? !!answers[q.id] : !!(texts[q.id] && texts[q.id].trim());
+}
+
+function render() {
+  const q = QUESTIONS[idx];
+  const sameType = QUESTIONS.filter(x => x.type === q.type);
+  $('section').textContent = sectionName(q);
+  $('counter').textContent = 'Question ' + (sameType.indexOf(q) + 1) + ' of ' + sameType.length;
+  $('qtext').textContent = q.text;
+  const box = $('options');
+  box.innerHTML = '';
+  if (q.type === 'objective') {
+    $('theoryBox').hidden = true;
+    q.options.forEach((o, i) => {
+      const label = document.createElement('label');
+      label.className = 'opt' + (answers[q.id] === o.key ? ' chosen' : '');
+      const input = document.createElement('input');
+      input.type = 'radio'; input.name = 'opt'; input.value = o.key;
+      input.checked = answers[q.id] === o.key;
+      input.addEventListener('change', () => choose(q.id, o.key));
+      const letter = document.createElement('span');
+      letter.className = 'letter'; letter.textContent = 'ABCD'[i] + '.';
+      const text = document.createElement('span');
+      text.textContent = o.text;
+      label.append(input, letter, text);
+      box.appendChild(label);
+    });
+  } else {
+    $('theoryBox').hidden = false;
+    $('marksNote').textContent = q.marks + ' mark' + (q.marks === 1 ? '' : 's');
+    $('theoryText').value = texts[q.id] || '';
+    $('saveStatus').textContent = '';
+  }
+  $('prev').disabled = idx === 0;
+  $('next').disabled = idx === QUESTIONS.length - 1;
+  drawNav();
+}
+
+function drawNav() {
+  const nav = $('nav');
+  nav.innerHTML = '';
+  ['objective', 'theory'].forEach(type => {
+    const group = QUESTIONS.filter(q => q.type === type);
+    if (!group.length) return;
+    const head = document.createElement('div');
+    head.className = 'navhead';
+    head.textContent = sectionName(group[0]);
+    const row = document.createElement('div');
+    row.className = 'nav';
+    group.forEach((q, n) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = n + 1;
+      b.setAttribute('aria-label', sectionName(q) + ' question ' + (n + 1) + (isAnswered(q) ? ', answered' : ''));
+      if (isAnswered(q)) b.classList.add('answered');
+      if (QUESTIONS[idx] === q) b.classList.add('current');
+      b.addEventListener('click', async () => { await flush(); idx = QUESTIONS.indexOf(q); render(); });
+      row.appendChild(b);
+    });
+    nav.append(head, row);
+  });
+}
+
+async function post(payload) {
+  const r = await fetch('/api/answer', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(Object.assign({attempt_id: ATTEMPT}, payload))
+  });
+  if (!r.ok) throw new Error('save failed');
+}
+
+async function choose(qid, key) {
+  answers[qid] = key;
+  render();
+  try { await post({question_id: qid, chosen: key}); }
+  catch (e) { alert('Your answer could not be saved. Check the connection to the exam server and select it again.'); }
+}
+
+async function saveTheory(qid) {
+  try {
+    await post({question_id: qid, text: texts[qid] || ''});
+    delete dirty[qid];
+    if (QUESTIONS[idx].id == qid) $('saveStatus').textContent = 'Saved';
+  } catch (e) {
+    if (QUESTIONS[idx].id == qid) $('saveStatus').textContent = 'Not saved yet. Check the connection. It will try again as you type.';
+  }
+}
+
+async function flush() {              // save any theory text that has not been saved yet
+  clearTimeout(saveTimer);
+  await Promise.all(Object.keys(dirty).map(saveTheory));
+}
+
+$('theoryText').addEventListener('input', () => {
+  const q = QUESTIONS[idx];
+  texts[q.id] = $('theoryText').value;
+  dirty[q.id] = true;
+  $('saveStatus').textContent = 'Typing...';
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => saveTheory(q.id), 900);
+  drawNav();
+});
+$('theoryText').addEventListener('blur', flush);
+
+let autoSubmitting = false;
+async function submitNow() { if(autoSubmitting) return; autoSubmitting=true; await flush(); $('submitForm').submit(); }
+// Automatically submit when the exam page becomes hidden (tab switch, minimize, app switch).
+// Avoid blur-based triggers because clicking normal exam controls can cause false positives.
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'hidden' && !autoSubmitting) {
+    autoSubmitting = true;
+    flush().finally(() => $('submitForm').submit());
+  }
+});
+
+function tick() {
+  if (remaining <= 0) { submitNow(); return; }
+  const m = Math.floor(remaining / 60), s = remaining % 60;
+  $('timer').textContent = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  $('timer').classList.toggle('low', remaining <= 300);
+  remaining--;
+}
+
+$('prev').onclick = async () => { if (idx > 0) { await flush(); idx--; render(); } };
+$('next').onclick = async () => { if (idx < QUESTIONS.length - 1) { await flush(); idx++; render(); } };
+$('submitForm').addEventListener('submit', e => {
+  e.preventDefault();
+  if (remaining > 0) {
+    const left = QUESTIONS.filter(q => !isAnswered(q)).length;
+    const msg = left ? left + ' question(s) are unanswered. Submit anyway?' : 'Submit your exam now?';
+    if (!confirm(msg)) return;
+  }
+  submitNow();
+});
+
+render();
+tick();
+setInterval(tick, 1000);
+</script>
+{% endblock %}

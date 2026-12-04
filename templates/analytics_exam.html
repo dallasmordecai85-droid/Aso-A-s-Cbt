@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% block title %}Analysis: {{ exam.title }}{% endblock %}
+{% block content %}
+<style>
+.bar{background:#e8edf5;border-radius:999px;height:14px;min-width:100px;overflow:hidden;box-shadow:inset 0 1px 2px rgba(15,23,42,.08)}
+.bar>i{display:block;height:100%;width:0;border-radius:999px;transition:width .25s ease}
+.share-row{display:flex;align-items:center;gap:10px;min-width:160px}.share-label{font-size:.82rem;font-weight:700;min-width:46px;color:#243b61}
+.hist{display:flex;align-items:flex-end;gap:8px;height:190px;border-bottom:2px solid var(--line);padding:12px 4px 0;background:linear-gradient(to top,rgba(20,41,46,.025),transparent)}
+.hist .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:.8rem;min-width:0}
+.hist .fill{width:min(100%,42px);height:0;border-radius:7px 7px 0 0;min-height:0;box-shadow:0 2px 5px rgba(0,0,0,.12)}
+.histlabels{display:flex;gap:8px;font-size:.72rem;color:var(--muted);margin-top:6px}.histlabels span{flex:1;text-align:center;white-space:nowrap}
+.hist .count{font-weight:700;color:var(--ink);margin-bottom:4px;min-height:1em}
+
+td.key{background:#d7f0e0;font-weight:700}
+td.num,th.num{text-align:right}
+.flag{color:var(--red);font-size:.9rem}
+.lead{font-size:1.5rem;font-weight:700;display:block}
+@media print{header,.noprint,.flash{display:none!important}body{background:#fff}.card{border:0;padding:0}}
+.chart-card{overflow:hidden}.analysis-chart{width:100%;max-width:100%;height:auto;border-radius:10px;display:block;margin:8px 0 18px}@media(max-width:700px){.analysis-chart{min-width:600px}}
+</style>
+<p class="noprint"><a href="{{ url_for('analytics.index') }}">&larr; All exams</a></p>
+<h1>{{ exam.title }}</h1>
+<p class="muted">{{ exam.subject }} &middot; {{ exam.class_name or 'all classes' }}</p>
+
+{% if summary.n_sat == 0 %}
+<div class="card"><p>Nobody has submitted this exam yet.</p></div>
+{% else %}
+<div class="card noprint">
+  <form method="get" class="row" style="align-items:end">
+    <div><label for="pass">Pass mark (%)</label><input id="pass" name="pass" type="number" min="1" max="100" step="0.5" value="{{ '%g'|format(summary.pass_mark) }}"></div>
+    <button type="submit" class="secondary">Update</button>
+    <a class="btn" href="{{ url_for('analytics.exam_export', exam_id=exam.id) }}?pass={{ '%g'|format(summary.pass_mark) }}">Download Excel</a>
+    <button type="button" class="secondary" onclick="window.print()">Print</button>
+  </form>
+</div>
+
+{% if summary.n_pending %}
+<div class="flash">{{ summary.n_pending }} student(s) are still waiting for their theory marks, so they are not in the statistics below yet.
+  <a href="{{ url_for('theory.marking_list') }}">Go to marking</a></div>
+{% endif %}
+
+{% if summary.stats %}
+<div class="card">
+  <h2>Summary</h2>
+  <div class="grid">
+    <div class="stat"><span class="lead">{{ summary.n_scored }}</span>students counted{% if summary.n_sat != summary.n_scored %} (of {{ summary.n_sat }}){% endif %}</div>
+    <div class="stat"><span class="lead">{{ summary.stats.mean }}%</span>average</div>
+    <div class="stat"><span class="lead">{{ summary.stats.median }}%</span>median (middle student)</div>
+    <div class="stat"><span class="lead">{{ summary.stats.high }}%</span>highest</div>
+    <div class="stat"><span class="lead">{{ summary.stats.low }}%</span>lowest</div>
+    <div class="stat"><span class="lead">{{ (summary.passed / summary.n_scored * 100)|round|int }}%</span>passed (at least {{ '%g'|format(summary.pass_mark) }}%): {{ summary.passed }}</div>
+    <div class="stat"><span class="lead">{{ (summary.credit / summary.n_scored * 100)|round|int }}%</span>credit or better (C6 and above): {{ summary.credit }}</div>
+    {% if summary.obj_mean is not none %}<div class="stat"><span class="lead">{{ summary.obj_mean }}%</span>objective average</div>{% endif %}
+    {% if summary.theory_mean is not none %}<div class="stat"><span class="lead">{{ summary.theory_mean }}%</span>theory average</div>{% endif %}
+    {% if summary.time_mean is not none %}<div class="stat"><span class="lead">{{ summary.time_mean }}</span>average minutes taken</div>{% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Grades</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Grade</th><th>Meaning</th><th>From</th><th class="num">Students</th><th>Share of the class</th></tr>
+    {% for g in grades %}
+    <tr><td><b>{{ g.grade }}</b></td><td>{{ g.word }}</td><td>{{ g['from'] }}%</td><td class="num">{{ g.count }}</td>
+        <td><div class="share-row"><div class="bar" role="img" aria-label="{{ g.share }} percent of class"><i style="width:{{ g.share }}%;background:{% if g.grade in ['A1','A2','B2'] %}#16a34a{% elif g.grade in ['B3','C4','C5','C6'] %}#e0a126{% else %}#ef5b57{% endif %}"></i></div><span class="share-label">{{ g.share }}%</span></div></td></tr>
+    {% endfor %}
+  </table></div>
+  <p class="muted" style="margin-top:8px">WAEC-style grading. The bands are listed in <code>analytics.py</code> if your school uses different ones.</p>
+</div>
+
+{% if charts.score_distribution %}<div class="card chart-card">
+  <h2>How the scores are spread</h2>
+  <p class="muted">Each bar represents the number of students in a ten-point score band.</p>
+  <img class="analysis-chart" src="data:image/png;base64,{{ charts.score_distribution }}" alt="Student score distribution histogram">
+</div>{% endif %}
+
+<div class="card">
+  <h2>Ranking</h2>
+  <div class="table-wrap"><table>
+    <tr><th class="num">Pos.</th><th>Student</th><th>Class</th><th class="num">Objective</th><th class="num">Theory</th><th class="num">Total</th><th class="num">%</th><th>Grade</th><th class="num">Minutes</th></tr>
+    {% for r in ranking %}
+    <tr>
+      <td class="num">{{ r.position }}</td>
+      <td><a href="{{ url_for('analytics.student_profile', uid=r.user_id) }}">{{ r.full_name or r.username }}</a> <span class="muted">({{ r.username }})</span></td>
+      <td>{{ r.student_class }}</td>
+      <td class="num">{{ r.obj_score|round(1) }} / {{ r.obj_max|round(1) }}</td>
+      <td class="num">{% if r.has_theory %}{{ r.theory_score|round(1) }} / {{ r.theory_max|round(1) }}{% else %}-{% endif %}</td>
+      <td class="num">{{ r.total_score|round(1) }} / {{ r.total_max|round(1) }}</td>
+      <td class="num"><b>{{ r.percentage }}</b></td><td>{{ r.grade }}</td>
+      <td class="num">{{ r.minutes if r.minutes is not none else '-' }}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% if pending %}
+  <p style="margin-top:8px"><b>Waiting for theory marking:</b>
+    {% for r in pending %}{{ r.full_name or r.username }}{{ ', ' if not loop.last }}{% endfor %}</p>
+  {% endif %}
+</div>
+{% endif %}
+
+
+{% if charts %}<div class="card chart-card"><h2>Visual insights</h2><p class="muted">Charts generated from this exam's submitted answers. Colors indicate performance or answer-choice categories.</p>
+{% if charts.question_accuracy %}<h3>Question accuracy</h3><img class="analysis-chart" src="data:image/png;base64,{{ charts.question_accuracy }}" alt="Question accuracy chart">{% endif %}
+{% if charts.option_distribution %}<h3>Answer choice distribution</h3><img class="analysis-chart" src="data:image/png;base64,{{ charts.option_distribution }}" alt="Answer option selection chart">{% endif %}
+{% if charts.topic_mastery %}<h3>Topic mastery</h3><img class="analysis-chart" src="data:image/png;base64,{{ charts.topic_mastery }}" alt="Topic mastery chart">{% endif %}</div>{% elif summary.n_scored %}<div class="card chart-card"><h2>Visual insights</h2><p class="flash">Charts could not be generated for this report. The tables above still show the available statistics.</p></div>{% endif %}
+{% if insights %}<div class="card">
+  <h2>Teacher insights & recommended actions</h2>
+  <div class="grid">{% for insight in insights %}<div class="stat"><b>{{ insight.title }}</b><p class="muted" style="margin-top:6px">{{ insight.detail }}</p></div>{% endfor %}</div>
+</div>{% endif %}
+
+{% if objective %}
+<div class="card">
+  <h2>Objective questions (hardest first)</h2>
+  <p class="muted">For each question, Correct is the number and percentage of students who got it right. A–D show each option's share of all students who saw the question, with counts in parentheses; skipped responses are listed separately. The green cell marks the answer key.
+    "Quality" compares the strongest and weakest students: near +1 means strong students got it right and weak ones did not, near 0 means no difference, below 0 means weaker students did better. Questions are only judged when at least {{ min_for_flags }} students had them.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Question</th><th>Topic</th><th class="num">Correct</th><th>Level</th><th class="num">A % (n)</th><th class="num">B % (n)</th><th class="num">C % (n)</th><th class="num">D % (n)</th><th class="num">Skipped</th><th>Most-selected wrong</th><th class="num">Quality</th><th>Note</th></tr>
+    {% for o in objective %}
+    <tr>
+      <td title="{{ o.text }}">{{ o.text|truncate(90) }}</td><td>{{ o.topic }}</td>
+      <td class="num"><b>{{ o.pct }}%</b><div class="muted">{{ o.n_had }} had it</div></td><td>{{ o.difficulty }}</td>
+      {% for k in ['A','B','C','D'] %}<td class="num {{ 'key' if k == o.key }}">{{ o.options[k] }}% <span class="muted">({{ o.option_counts[k] }})</span></td>{% endfor %}
+      <td class="num">{{ o.skipped }} <span class="muted">({{ (o.skipped / o.n_had * 100)|round(1) if o.n_had else 0 }}%)</span></td>
+      <td>{% if o.top_wrong %}<b>{{ o.top_wrong }}</b> · {{ o.option_counts[o.top_wrong] }} ({{ o.top_wrong_pct }}%){% else %}-{% endif %}</td>
+      <td class="num">{% if o.disc is not none %}{{ o.disc }}{% else %}-{% endif %}</td>
+      <td class="flag">{% if o.flag %}&#9888; {{ o.flag }}{% elif not o.judged %}<span class="muted">too few students to judge</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+</div>
+{% endif %}
+
+{% if theory %}
+<div class="card">
+  <h2>Theory questions</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Question</th><th>Topic</th><th class="num">Marks</th><th class="num">Answered</th><th class="num">Marked</th><th class="num">Average mark</th><th class="num">Average %</th><th class="num">Full marks</th><th class="num">Zero</th></tr>
+    {% for t in theory %}
+    <tr><td title="{{ t.text }}">{{ t.text|truncate(90) }}</td><td>{{ t.topic }}</td><td class="num">{{ t.max }}</td>
+      <td class="num">{{ t.written }} / {{ t.n_had }}</td><td class="num">{{ t.n_marked }}</td>
+      <td class="num">{{ t.mean if t.mean is not none else '-' }}</td><td class="num">{{ t.mean_pct if t.mean_pct is not none else '-' }}</td>
+      <td class="num">{{ (t.full ~ '%') if t.full is not none else '-' }}</td><td class="num">{{ (t.zero ~ '%') if t.zero is not none else '-' }}</td></tr>
+    {% endfor %}
+  </table></div>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Topics</h2>
+  {% if topics %}
+  <p class="muted">Weakest topic first. Average for the questions of each topic in this exam.</p>
+  <div class="table-wrap"><table>
+    <tr><th>Topic</th><th class="num">Questions</th><th class="num">Average %</th><th>&nbsp;</th></tr>
+    {% for t in topics %}
+    <tr><td>{{ t.topic }}</td><td class="num">{{ t.questions }}</td><td class="num">{{ t.pct if t.pct is not none else '-' }}</td>
+        <td>{% if t.pct is not none %}<div class="bar" role="img" aria-label="{{ t.pct }} percent"><i style="width:{{ t.pct }}%"></i></div>{% endif %}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% else %}
+  <p class="muted">No topics yet. Add a <b>topic</b> column to your question file (or use Edit on a question) and this table will show which topics the class finds hardest. Uploading the same file again with a topic column fills the topics in without making duplicates.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

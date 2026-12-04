@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Question bank{% endblock %}
+{% block content %}
+<h1>Question bank</h1>
+<div class="card">
+  <form method="get" class="row">
+    <div><label for="subject">Subject</label>
+    <select id="subject" name="subject">
+      <option value="">All subjects</option>
+      {% for s in subjects %}<option value="{{ s.id }}" {{ 'selected' if s.id == subject_id }}>{{ s.name }}</option>{% endfor %}
+    </select></div>
+    <div><label for="cls">Class</label>
+    <select id="cls" name="cls">
+      <option value="">All classes</option>
+      {% for c in classes %}<option value="{{ c }}" {{ 'selected' if c == class_name }}>{{ c }}</option>{% endfor %}
+    </select></div>
+    <div><label for="typ">Type</label>
+    <select id="typ" name="typ">
+      <option value="">Objective and theory</option>
+      <option value="objective" {{ 'selected' if qtype == 'objective' }}>Objective only</option>
+      <option value="theory" {{ 'selected' if qtype == 'theory' }}>Theory only</option>
+    </select></div>
+    <button type="submit">Filter</button>
+  </form>
+</div>
+
+<div class="card">
+  <p class="muted">{{ questions|length }} question(s)</p>
+  {% if questions %}
+  <form id="bulkQ" method="post" action="{{ url_for('upload.delete_selected_questions') }}"></form>
+  {% if subject_id and class_name %}
+  <form id="delAllQ" method="post" action="{{ url_for('upload.delete_all_questions') }}"
+        onsubmit="return confirm('Delete ALL the questions of this subject and class (objective and theory)? This cannot be undone.')">
+    <input type="hidden" name="subject" value="{{ subject_id }}"><input type="hidden" name="cls" value="{{ class_name }}">
+  </form>
+  {% endif %}
+  <div class="row" style="margin-bottom:8px;align-items:center">
+    <label style="margin:0;font-weight:400;flex:0 0 auto"><input type="checkbox" id="selAll" style="width:auto"> Select all shown</label>
+    <button form="bulkQ" formaction="{{ url_for('exam_engine.pick_exam') }}" class="small" type="submit">Make an exam from ticked questions</button>
+    <button form="bulkQ" class="small danger" type="submit" onclick="return confirm('Delete the ticked questions? This cannot be undone.')">Delete ticked questions</button>
+    {% if subject_id and class_name %}<button form="delAllQ" class="small danger" type="submit">Delete all of this subject and class</button>{% endif %}
+  </div>
+  <div class="table-wrap"><table>
+    <tr><th></th><th>Subject</th><th>Class</th><th>Type</th><th>Topic</th><th>Question</th><th>A</th><th>B</th><th>C</th><th>D</th><th>Answer / marks</th><th></th></tr>
+    {% for q in questions %}
+    <tr>
+      <td><input type="checkbox" class="pick" name="ids" value="{{ q.id }}" form="bulkQ" aria-label="Select question {{ q.id }}" style="width:auto"></td>
+      <td>{{ q.subject }}</td><td>{{ q.class_name }}</td><td>{{ q.qtype or 'objective' }}</td><td>{{ q.topic }}</td><td>{{ q.question }}{% if q.qtype == 'theory' and q.guide %}<br><span class="muted">Guide: {{ q.guide }}</span>{% endif %}</td>
+      {% if q.qtype == 'theory' %}
+      <td colspan="4" class="muted">typed answer</td><td><b>{{ q.marks }} marks</b></td>
+      {% else %}
+      <td>{{ q.option_a }}</td><td>{{ q.option_b }}</td><td>{{ q.option_c }}</td><td>{{ q.option_d }}</td>
+      <td><b>{{ q.correct }}</b></td>
+      {% endif %}
+      <td style="white-space:nowrap">
+        <a class="btn small secondary" href="{{ url_for('upload.edit_question', qid=q.id) }}">Edit</a>
+        <form method="post" class="inline" action="{{ url_for('upload.delete_question', qid=q.id) }}"
+           onsubmit="return confirm('Delete this question?')"><button class="small danger">Delete</button></form></td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  <script>
+    document.getElementById('selAll').addEventListener('change', function () {
+      document.querySelectorAll('.pick').forEach(function (b) { b.checked = this.checked; }, this);
+    });
+  </script>
+  {% else %}<p>No questions here. Upload a file from the dashboard.</p>{% endif %}
+</div>
+{% endblock %}

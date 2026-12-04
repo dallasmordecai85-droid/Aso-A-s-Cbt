@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Exams{% endblock %}
+{% block content %}
+<h1>Exams</h1>
+<div class="card">
+  <form method="get" class="row">
+    <div><label for="status">Show</label>
+    <select id="status" name="status">
+      <option value="current" {{ 'selected' if status == 'current' }}>Current (not archived)</option>
+      <option value="open" {{ 'selected' if status == 'open' }}>Open only</option>
+      <option value="closed" {{ 'selected' if status == 'closed' }}>Closed only</option>
+      <option value="archived" {{ 'selected' if status == 'archived' }}>Archived</option>
+      <option value="all" {{ 'selected' if status == 'all' }}>Everything</option>
+    </select></div>
+    <div><label for="subject">Subject</label>
+    <select id="subject" name="subject">
+      <option value="">All subjects</option>
+      {% for s in subjects %}<option value="{{ s.id }}" {{ 'selected' if s.id == subject_id }}>{{ s.name }}</option>{% endfor %}
+    </select></div>
+    <div><label for="cls">Class</label>
+    <select id="cls" name="cls">
+      <option value="">All classes</option>
+      {% for c in classes %}<option value="{{ c }}" {{ 'selected' if c == class_name }}>{{ c }}</option>{% endfor %}
+    </select></div>
+    <div><label for="q">Title contains</label><input id="q" name="q" value="{{ search }}"></div>
+    <button type="submit">Filter</button>
+  </form>
+</div>
+
+<div class="card">
+  <p class="muted"><b>Archive</b> hides an old exam from the lists and from students but <b>keeps its results</b> (Results page and Excel).
+     <b>Delete</b> removes the exam <b>and all its results</b>, so download the results Excel first.</p>
+  <h2>{{ total }} exam(s)</h2>
+  {% if exams %}
+  <form id="bulkE" method="post" action="{{ url_for('exams.delete_selected_exams') }}"
+        onsubmit="return confirm('Delete the ticked exams together with their results? This cannot be undone.')"></form>
+  <form id="bulkA" method="post" action="{{ url_for('exams.archive_selected') }}"
+        onsubmit="return confirm('Archive the ticked exams? Their results are kept.')"></form>
+  <form id="closedA" method="post" action="{{ url_for('exams.archive_closed') }}"
+        onsubmit="return confirm('Archive ALL closed exams? Their results are kept.')"></form>
+  <div class="row" style="margin-bottom:8px;align-items:center">
+    <label style="margin:0;font-weight:400;flex:0 0 auto"><input type="checkbox" id="selAll" style="width:auto"> Select all shown</label>
+    <button form="bulkA" class="small secondary" type="submit">Archive ticked</button>
+    <button form="bulkE" class="small danger" type="submit">Delete ticked</button>
+    <button form="closedA" class="small secondary" type="submit">Archive all closed exams</button>
+  </div>
+  <div class="table-wrap"><table>
+    <tr><th></th><th>Title</th><th>Subject</th><th>Class</th><th>Type</th><th>Minutes</th><th>Taken</th><th>Status</th><th></th></tr>
+    {% for e in exams %}
+    <tr>
+      <td><input type="checkbox" class="pick" name="ids" value="{{ e.id }}" form="bulkE" aria-label="Select {{ e.title }}" style="width:auto"></td>
+      <td>{{ e.title }}{% if e.picked %} <span class="tag">chosen questions</span>{% endif %}</td><td>{{ e.subject }}</td><td>{{ e.class_name or 'all' }}</td>
+      <td>{% if e.num_theory and e.num_questions %}{{ e.num_questions }} obj + {{ e.num_theory }} theory{% elif e.num_theory %}{{ e.num_theory }} theory{% else %}{{ e.num_questions }} objective{% endif %}</td>
+      <td>{{ e.duration_minutes }}</td><td>{{ e.taken }}</td>
+      <td>{% if e.archived %}<span class="tag">Archived</span>{% else %}<span class="tag {{ 'open' if e.is_active else 'closed' }}">{{ 'Open' if e.is_active else 'Closed' }}</span>{% endif %}</td>
+      <td style="white-space:nowrap">
+        {% if e.taken %}<a class="btn small secondary" href="{{ url_for('analytics.exam_report', exam_id=e.id) }}">Analyse</a>{% endif %}
+        {% if not e.archived %}
+        <form method="post" class="inline" action="{{ url_for('exams.toggle_exam', exam_id=e.id) }}"><button class="small secondary">{{ 'Close' if e.is_active else 'Reopen' }}</button></form>
+        {% endif %}
+        <form method="post" class="inline" action="{{ url_for('exams.archive_exam', exam_id=e.id) }}"><button class="small secondary">{{ 'Unarchive' if e.archived else 'Archive' }}</button></form>
+        <form method="post" class="inline" action="{{ url_for('exams.delete_exam', exam_id=e.id) }}"
+              onsubmit="return confirm('Delete this exam together with its {{ e.taken }} result(s)? This cannot be undone.')"><button class="small danger">Delete</button></form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% if pages > 1 %}
+  <p style="margin-top:10px">
+    {% if page > 1 %}<a class="btn small secondary" href="{{ url_for('exams.exams', page=page-1, status=status, subject=subject_id or '', cls=class_name, q=search) }}">Previous</a>{% endif %}
+    Page {{ page }} of {{ pages }}
+    {% if page < pages %}<a class="btn small secondary" href="{{ url_for('exams.exams', page=page+1, status=status, subject=subject_id or '', cls=class_name, q=search) }}">Next</a>{% endif %}
+  </p>
+  {% endif %}
+  <script>
+    document.getElementById('selAll').addEventListener('change', function () {
+      document.querySelectorAll('.pick').forEach(function (b) { b.checked = this.checked; }, this);
+    });
+  </script>
+  {% else %}<p>No exams match this filter.</p>{% endif %}
+</div>
+{% endblock %}

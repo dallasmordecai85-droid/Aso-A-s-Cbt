@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Edit student{% endblock %}
+{% block content %}
+<h1>Edit student</h1>
+<div class="card">
+  <form method="post" enctype="multipart/form-data">
+    <label for="full_name">Full name</label>
+    <input id="full_name" name="full_name" value="{{ s.full_name }}" required>
+    <div class="row">
+      <div><label for="username">Username</label><input id="username" name="username" value="{{ s.username }}" required></div>
+      <div><label for="class_name">Class</label><input id="class_name" name="class_name" list="classes" value="{{ s.class_name }}"></div>
+    </div>
+    <label for="photo">Student passport / identity photo (JPG, PNG or WEBP; max 5 MB)</label>
+    {% if s.photo_path %}<p><img src="{{ url_for('students.student_photo', uid=s.id) }}" alt="Student photo" style="width:112px;height:136px;object-fit:cover;border-radius:12px;border:1px solid var(--line)"></p>{% endif %}
+    <input id="photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp">
+    <p class="muted">Upload a clear front-facing photo. It will be shown to the student during exams as an identity reminder.</p>
+    <label for="password">New password (leave empty to keep the current one)</label>
+    <input id="password" name="password" autocomplete="off" placeholder="Type a new password">
+    <p class="muted">Changing the username means the student must use the new username to log in. Exam results are kept.</p>
+    <p class="row" style="align-items:center">
+      <button type="submit" name="action" value="save">Save changes</button>
+      <button type="submit" name="action" value="random" class="secondary"
+              onclick="return confirm('Give this student a new random password? The old password stops working.')">Save and give a new random password</button>
+      <a class="btn secondary" href="{{ url_for('students.students') }}">Cancel</a>
+    </p>
+  </form>
+</div>
+<datalist id="classes"><option value="JSS1"><option value="JSS2"><option value="JSS3"><option value="SS1"><option value="SS2"><option value="SS3"></datalist>
+{% endblock %}
