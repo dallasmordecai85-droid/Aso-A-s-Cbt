@@ -1,0 +1,6 @@
+flask
+pandas
+openpyxl
+waitress
+matplotlib
+pywebview>=5.0
