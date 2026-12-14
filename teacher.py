@@ -69,7 +69,11 @@ def download_backup():
     with tempfile.TemporaryDirectory() as tmp:
         path = backup.make_backup(tmp)
         if not path:
-            flash("There is no data to back up yet.")
+            import database
+            if getattr(database, "USE_POSTGRES", False):
+                flash("Your live database is hosted by Supabase. Use Supabase's database backup/export tools for a PostgreSQL backup.")
+            else:
+                flash("There is no data to back up yet.")
             return redirect(url_for("teacher.teacher_dashboard"))
         with open(path, "rb") as f:
             data = io.BytesIO(f.read())

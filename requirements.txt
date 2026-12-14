@@ -1,8 +1,8 @@
-flask
-pandas
-openpyxl
-waitress
-matplotlib
-pywebview>=5.0
-gunicorn>=22.0,<24
+Flask>=3.0,<4
+pandas>=2.0
+openpyxl>=3.1
+matplotlib>=3.8
 Pillow>=10.0
+gunicorn>=22.0,<24
+psycopg[binary]>=3.2,<4
+waitress>=3.0

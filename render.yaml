@@ -2,18 +2,18 @@ services:
   - type: web
     name: aso-as-cbt-exam-prep
     runtime: python
-    plan: starter
+    plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn --workers 1 --threads 8 --timeout 120 wsgi:app
+    startCommand: gunicorn --workers 1 --threads 4 --timeout 120 wsgi:app
     healthCheckPath: /healthz
-    disk:
-      name: aso-cbt-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
-      - key: CBT_DATA_DIR
-        value: /var/data
       - key: PYTHON_VERSION
         value: 3.11.11
+      - key: ASO_REQUIRE_SUPABASE
+        value: "1"
       - key: CBT_DISABLE_AUTO_BACKUP
-        value: "0"
+        value: "1"
+      - key: CBT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false

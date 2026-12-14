@@ -13,6 +13,9 @@ KEEP = 30                 # how many automatic backups are kept
 
 def make_backup(dest_dir=None, keep=KEEP):
     """Write a consistent copy of the database into dest_dir (default: the backups folder)."""
+    if getattr(database, "USE_POSTGRES", False):
+        # Supabase PostgreSQL is the source of truth; SQLite file-copy backups do not apply.
+        return None
     dest_dir = dest_dir or BACKUP_DIR
     if not os.path.exists(database.DB_NAME):
         return None
