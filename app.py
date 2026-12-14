@@ -45,6 +45,11 @@ app = Flask(__name__,
             static_folder=os.path.join(RESOURCE_DIR, "static"))
 app.secret_key = secret_key()
 app.config.update(SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_HTTPONLY=True)
+# Create tables on startup (Render / gunicorn does not call main())
+try:
+    init_db()
+except Exception as e:
+    print(f"init_db failed: {e}")
 
 for module in (auth, teacher, upload, students, exam_engine, student_exam, results, exams, theory, subjects, teachers, analytics, notes):
     app.register_blueprint(module.bp)
