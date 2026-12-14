@@ -13,5 +13,5 @@ try: webview_datas=collect_data_files("webview")
 except Exception: webview_datas=[]
 a=Analysis(["desktop_launcher.py"], pathex=["."], binaries=[], datas=[("templates","templates"),("static","static")]+mpl_datas+webview_datas, hiddenimports=hidden, hookspath=[], runtime_hooks=[], excludes=["tkinter","scipy","IPython","pytest","notebook"], noarchive=False)
 pyz=PYZ(a.pure)
-exe=EXE(pyz,a.scripts,[],exclude_binaries=True,name="ASO_AS_CBT_EXAM_PREP",debug=False,strip=False,upx=False,console=False,icon="asoas.ico" if os.path.exists("asoas.ico") else None)
-coll=COLLECT(exe,a.binaries,a.datas,strip=False,upx=False,name="ASO_AS_CBT_EXAM_PREP")
+exe=EXE(pyz,a.scripts,[],exclude_binaries=True,name="CBT_Portal",debug=False,strip=False,upx=False,console=False,icon="" if os.path.exists("") else None)
+coll=COLLECT(exe,a.binaries,a.datas,strip=False,upx=False,name="CBT_Portal")

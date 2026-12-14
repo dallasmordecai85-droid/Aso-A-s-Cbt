@@ -10,11 +10,11 @@ if errorlevel 1 set PY=py -3
 if errorlevel 1 goto fail
 %PY% -m PyInstaller --noconfirm --clean cbt_portal.spec
 if errorlevel 1 goto fail
-copy /y allow_network_access.bat dist\ASO_AS_CBT_EXAM_PREP\ >nul
-copy /y README_APP.txt dist\ASO_AS_CBT_EXAM_PREP\README.txt >nul
+copy /y allow_network_access.bat dist\CBT_Portal\ >nul
+copy /y README_APP.txt dist\CBT_Portal\README.txt >nul
 echo.
-echo  DONE.  The finished app is the folder:   dist\ASO_AS_CBT_EXAM_PREP
-echo  Copy that whole folder to any Windows computer and double-click ASO_AS_CBT_EXAM_PREP.exe
+echo  DONE.  The finished app is the folder:   dist\CBT_Portal
+echo  Copy that whole folder to any Windows computer and double-click CBT_Portal.exe
 echo.
 pause
 exit /b 0

@@ -47,8 +47,55 @@ def student_dashboard():
         item["percentages"].append(score/maximum*100)
     subject_summary = [{"subject":name,"exams":d["n"],"earned":round(d["earned"],1),"possible":round(d["possible"],1),
                        "average":round(sum(d["percentages"])/len(d["percentages"]),1)} for name,d in sorted(subject_summary.items())]
+    # Personal learning analytics use released, completed assessments only.
+    analytics_attempts = conn.execute("""SELECT a.id, a.submitted_at, a.score, a.total, a.theory_score,
+            a.theory_max, a.theory_marked, e.obj_marks, e.title, s.name AS subject, a.question_order
+        FROM attempts a JOIN exams e ON e.id=a.exam_id JOIN subjects s ON s.id=e.subject_id
+        WHERE a.user_id=? AND a.submitted_at IS NOT NULL AND a.result_published=1
+        ORDER BY a.submitted_at, a.id""", (session["user_id"],)).fetchall()
+    progress_trend, topic_stats, subject_progress = [], {}, {}
+    completed_analytics = 0
+    for att in analytics_attempts:
+        if att["theory_max"] and not att["theory_marked"]:
+            continue
+        earned = (att["score"] or 0) * (att["obj_marks"] or 1) + (att["theory_score"] or 0)
+        possible = (att["total"] or 0) * (att["obj_marks"] or 1) + (att["theory_max"] or 0)
+        if not possible:
+            continue
+        pct = round(earned / possible * 100, 1)
+        completed_analytics += 1
+        progress_trend.append({"date": (att["submitted_at"] or "")[:10], "title": att["title"], "subject": att["subject"], "percent": pct})
+        subj = subject_progress.setdefault(att["subject"], {"sum":0,"count":0,"latest":None})
+        subj["sum"] += pct; subj["count"] += 1; subj["latest"] = pct
+        try:
+            order = json.loads(att["question_order"] or "[]")
+        except (ValueError, TypeError):
+            order = []
+        qids = [item.get("q") for item in order if item.get("q") and not item.get("t")]
+        if qids:
+            placeholders = ",".join("?" for _ in qids)
+            answer_rows = conn.execute(f"""SELECT q.id, q.topic, q.correct, a.chosen FROM questions q
+                LEFT JOIN answers a ON a.question_id=q.id AND a.attempt_id=? WHERE q.id IN ({placeholders})""", (att["id"], *qids)).fetchall()
+            for q in answer_rows:
+                topic = (q["topic"] or "Untagged questions").strip()
+                st = topic_stats.setdefault((att["subject"], topic), {"correct":0,"attempted":0})
+                if q["chosen"]:
+                    st["attempted"] += 1
+                    if q["chosen"] == q["correct"]:
+                        st["correct"] += 1
+    topic_mastery = []
+    for (subject, topic), st in topic_stats.items():
+        if st["attempted"]:
+            topic_mastery.append({"subject":subject,"topic":topic,"mastery":round(st["correct"]/st["attempted"]*100),"attempted":st["attempted"]})
+    topic_mastery.sort(key=lambda item: (item["mastery"], item["subject"], item["topic"]))
+    subject_learning = [{"subject":name,"average":round(d["sum"]/d["count"],1),"latest":d["latest"],"exams":d["count"]} for name,d in sorted(subject_progress.items())]
+    recommended_topics = [t for t in topic_mastery if t["mastery"] < 70][:5]
+    strong_topics = sorted([t for t in topic_mastery if t["mastery"] >= 80], key=lambda t: (-t["mastery"], t["subject"], t["topic"]))[:5]
     conn.close()
-    return render_template("student_dashboard.html", exams=exams, my_class=my_class, released=released, subject_summary=subject_summary, student_notes=student_notes)
+    return render_template("student_dashboard.html", exams=exams, my_class=my_class, released=released,
+        subject_summary=subject_summary, student_notes=student_notes, progress_trend=progress_trend,
+        topic_mastery=topic_mastery, subject_learning=subject_learning, recommended_topics=recommended_topics, strong_topics=strong_topics,
+        completed_analytics=completed_analytics)
 
 
 def load_attempt(conn, attempt_id):
@@ -101,15 +148,18 @@ def take_exam(attempt_id):
     student_photo_url = url_for("students.student_photo", uid=student["id"]) if student and student["photo_path"] else None
     student_initials = "".join(part[0].upper() for part in student_name.split()[:2]) or "S"
     saved, texts = {}, {}
-    for r in conn.execute("SELECT question_id, chosen, text_answer FROM answers WHERE attempt_id=?",
+    saved_times = {}
+    for r in conn.execute("SELECT question_id, chosen, text_answer, seconds_spent FROM answers WHERE attempt_id=?",
                           (attempt_id,)):
         if r["chosen"]:
             saved[r["question_id"]] = r["chosen"]
         if r["text_answer"]:
             texts[r["question_id"]] = r["text_answer"]
+        if r["seconds_spent"] is not None:
+            saved_times[str(r["question_id"])] = float(r["seconds_spent"])
     conn.close()
     return render_template("exam.html", att=att, questions=questions,
-                           saved=saved, texts=texts, remaining=left, student_name=student_name,
+                           saved=saved, texts=texts, saved_times=saved_times, remaining=left, student_name=student_name,
                            student_username=student_username, student_class=student_class,
                            student_photo_url=student_photo_url, student_initials=student_initials)
 
@@ -127,19 +177,52 @@ def api_answer():
     if att["submitted_at"] or seconds_left(att) <= 0 or not q:
         conn.close()
         return jsonify(ok=False), 400
+    seconds_spent = data.get("seconds_spent")
+    try: seconds_spent = min(max(float(seconds_spent), 0), 86400) if seconds_spent is not None else None
+    except (TypeError, ValueError): seconds_spent = None
     if q["qtype"] == "theory":
         text = str(data.get("text", ""))[:10000]
-        conn.execute("""INSERT INTO answers(attempt_id, question_id, text_answer) VALUES (?,?,?)
-                        ON CONFLICT(attempt_id, question_id) DO UPDATE SET text_answer=excluded.text_answer""",
-                     (att["id"], qid, text))
+        conn.execute("""INSERT INTO answers(attempt_id, question_id, text_answer, seconds_spent) VALUES (?,?,?,?)
+                        ON CONFLICT(attempt_id, question_id) DO UPDATE SET text_answer=excluded.text_answer,
+                        seconds_spent=MAX(COALESCE(answers.seconds_spent,0),COALESCE(excluded.seconds_spent,0))""",
+                     (att["id"], qid, text, seconds_spent))
     else:
         chosen = str(data.get("chosen", "")).upper()
         if chosen not in list("ABCD"):
             conn.close()
             return jsonify(ok=False), 400
-        conn.execute("""INSERT INTO answers(attempt_id, question_id, chosen) VALUES (?,?,?)
-                        ON CONFLICT(attempt_id, question_id) DO UPDATE SET chosen=excluded.chosen""",
-                     (att["id"], qid, chosen))
+        conn.execute("""INSERT INTO answers(attempt_id, question_id, chosen, seconds_spent) VALUES (?,?,?,?)
+                        ON CONFLICT(attempt_id, question_id) DO UPDATE SET chosen=excluded.chosen,
+                        seconds_spent=MAX(COALESCE(answers.seconds_spent,0),COALESCE(excluded.seconds_spent,0))""",
+                     (att["id"], qid, chosen, seconds_spent))
+    conn.commit()
+    conn.close()
+    return jsonify(ok=True)
+
+
+@bp.route("/api/question-time", methods=["POST"])
+@login_required("student")
+def api_question_time():
+    """Persist cumulative foreground time spent on one permitted exam question."""
+    data = request.get_json(silent=True) or {}
+    try:
+        attempt_id = int(data.get("attempt_id", 0))
+        question_id = int(data.get("question_id", 0))
+        seconds_spent = min(max(float(data.get("seconds_spent", 0)), 0), 86400)
+    except (TypeError, ValueError):
+        return jsonify(ok=False, error="Invalid timing data"), 400
+    conn = get_db()
+    att = load_attempt(conn, attempt_id)
+    allowed = {item["q"] for item in json.loads(att["question_order"] or "[]")}
+    if att["submitted_at"] or seconds_left(att) <= 0 or question_id not in allowed:
+        conn.close()
+        return jsonify(ok=False), 400
+    conn.execute("""
+        INSERT INTO answers(attempt_id, question_id, seconds_spent)
+        VALUES (?,?,?)
+        ON CONFLICT(attempt_id, question_id) DO UPDATE SET
+          seconds_spent=MAX(COALESCE(answers.seconds_spent,0), COALESCE(excluded.seconds_spent,0))
+    """, (attempt_id, question_id, seconds_spent))
     conn.commit()
     conn.close()
     return jsonify(ok=True)

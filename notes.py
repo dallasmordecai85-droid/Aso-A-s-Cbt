@@ -1,7 +1,11 @@
 """Pre-exam study notes authored by administrators and subject teachers, with secure attachments."""
 import os
 import uuid
-from flask import Blueprint, flash, redirect, render_template, request, session, url_for, abort, send_from_directory
+import mimetypes
+import html
+import zipfile
+import xml.etree.ElementTree as ET
+from flask import Blueprint, flash, redirect, render_template, request, session, url_for, abort, send_from_directory, Response
 from werkzeug.utils import secure_filename
 from database import get_db
 from paths import DATA_DIR
@@ -15,6 +19,81 @@ MAX_NOTE_FILE = 15 * 1024 * 1024
 
 def allowed_file(file):
     return bool(file and file.filename and "." in file.filename and file.filename.rsplit(".",1)[1].lower() in ALLOWED_EXT)
+
+@bp.route("/student/notes/<int:note_id>/view")
+@login_required("student")
+def student_note_view(note_id):
+    conn = get_db()
+    row = conn.execute("""SELECT n.title,n.body,n.attachment_path,n.attachment_name
+        FROM student_notes n JOIN users u ON u.id=? WHERE n.id=? AND n.published=1
+        AND (n.class_name='' OR n.class_name=u.class_name)""", (session["user_id"], note_id)).fetchone()
+    conn.close()
+    if not row: abort(404)
+    title = row["title"] or "Study note"
+    note_body = row["body"] or ""
+    attachment = row["attachment_path"]
+    filename = row["attachment_name"] or "study-note"
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if attachment:
+        full_path = os.path.join(NOTE_UPLOAD_DIR, attachment)
+        if not os.path.isfile(full_path): abort(404)
+        if ext in {"docx", "pptx"}:
+            extracted = _extract_office_text(full_path, ext)
+            if extracted:
+                preview_html = "<pre style='white-space:pre-wrap;font:inherit;line-height:1.65'>" + html.escape(extracted) + "</pre>"
+                return Response(_viewer_page(title, note_body, preview_html, filename, note_id), mimetype="text/html")
+        if ext == "txt":
+            with open(full_path, "r", encoding="utf-8", errors="replace") as f:
+                extracted = f.read()
+            preview_html = "<pre style='white-space:pre-wrap;font:inherit;line-height:1.65'>" + html.escape(extracted) + "</pre>"
+            return Response(_viewer_page(title, note_body, preview_html, filename, note_id), mimetype="text/html")
+        mime = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+        if ext == "pdf" or mime.startswith("image/"):
+            return send_from_directory(NOTE_UPLOAD_DIR, attachment, mimetype=mime, as_attachment=False, download_name=filename)
+    fallback = "<p class='hint'>This attachment format cannot be previewed in the browser here. Use the download link below to open it.</p>"
+    return Response(_viewer_page(title, note_body, fallback, filename, note_id), mimetype="text/html")
+
+
+def _extract_office_text(path, ext):
+    """Extract readable text from DOCX/PPTX using their XML files (no extra dependencies)."""
+    texts = []
+    try:
+        with zipfile.ZipFile(path) as zf:
+            xml_names = ["word/document.xml"] if ext == "docx" else sorted(
+                n for n in zf.namelist() if n.startswith("ppt/slides/slide") and n.endswith(".xml"))
+            ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+                  "a": "http://schemas.openxmlformats.org/drawingml/2006/main"}
+            for name in xml_names:
+                root = ET.fromstring(zf.read(name))
+                tag = "w" if ext == "docx" else "a"
+                for para in root.findall(f".//{tag}:p", ns):
+                    line = "".join((node.text or "") for node in para.findall(f".//{tag}:t", ns)).strip()
+                    if line: texts.append(line)
+                if ext == "pptx": texts.append("\n--- Slide ---\n")
+    except (OSError, zipfile.BadZipFile, ET.ParseError):
+        return ""
+    return "\n".join(texts).strip()
+
+
+
+def _viewer_page(title, note_body, preview_html, filename, note_id):
+    safe_title = html.escape(title or "Study note")
+    safe_body = html.escape(note_body or "")
+    safe_filename = html.escape(filename or "Attachment")
+    download_url = url_for("notes.student_attachment", note_id=note_id)
+    return f"""<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>{safe_title}</title>
+<style>body{{font-family:system-ui,sans-serif;max-width:850px;margin:auto;padding:18px;color:#172033;line-height:1.6}}.card{{border:1px solid #dce3ed;border-radius:14px;padding:18px;margin:16px 0}}.download{{display:inline-block;background:#1f5e91;color:white;padding:10px 15px;border-radius:9px;text-decoration:none;font-weight:600}}.hint{{background:#f5f7fb;padding:12px;border-radius:8px}}</style></head><body><h1>{safe_title}</h1>
+<div class='card'><h2>Teacher's note</h2><div style='white-space:pre-wrap'>{safe_body}</div></div>
+<div class='card'><h2>Study material preview</h2>{preview_html}<p><a class='download' href='{download_url}'>Download {safe_filename}</a></p></div></body></html>"""
+
+
+@bp.route("/student/notes/<int:note_id>/download")
+@login_required("student")
+def student_download(note_id):
+    return student_attachment(note_id)
+
+
+
 
 @bp.route("/teacher/notes", methods=["GET", "POST"])
 @login_required("teacher")

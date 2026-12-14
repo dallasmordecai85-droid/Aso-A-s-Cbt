@@ -58,6 +58,7 @@ def init_db():
         marks INTEGER DEFAULT 1,          -- marks for a theory question
         guide TEXT DEFAULT '',            -- marking guide for a theory question
         topic TEXT DEFAULT '',            -- optional topic, used by the analytics
+        cognitive_tag TEXT DEFAULT '', -- Bloom-style cognitive skill tag
         FOREIGN KEY (subject_id) REFERENCES subjects(id)
     );
 
@@ -108,6 +109,22 @@ def init_db():
         FOREIGN KEY (question_id) REFERENCES questions(id)
     );
 
+    CREATE TABLE IF NOT EXISTS analytics_interventions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        student_id INTEGER NOT NULL,
+        subject_id INTEGER NOT NULL,
+        topic TEXT NOT NULL DEFAULT '',
+        action TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'Planned',
+        created_at TEXT NOT NULL,
+        review_date TEXT DEFAULT '',
+        outcome TEXT DEFAULT '',
+        teacher_id INTEGER NOT NULL,
+        FOREIGN KEY(student_id) REFERENCES users(id),
+        FOREIGN KEY(subject_id) REFERENCES subjects(id),
+        FOREIGN KEY(teacher_id) REFERENCES users(id)
+    );
+
     CREATE TABLE IF NOT EXISTS answers (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         attempt_id INTEGER NOT NULL,
@@ -115,6 +132,7 @@ def init_db():
         chosen TEXT,
         text_answer TEXT,
         awarded REAL,
+        seconds_spent REAL,
         UNIQUE(attempt_id, question_id),
         FOREIGN KEY (attempt_id) REFERENCES attempts(id),
         FOREIGN KEY (question_id) REFERENCES questions(id)
@@ -127,12 +145,12 @@ def init_db():
         "users": [("class_name", "TEXT DEFAULT ''"), ("is_admin", "INTEGER DEFAULT 0"), ("photo_path", "TEXT DEFAULT ''")],
         "questions": [("class_name", "TEXT DEFAULT ''"), ("qtype", "TEXT DEFAULT 'objective'"),
                       ("marks", "INTEGER DEFAULT 1"), ("guide", "TEXT DEFAULT ''"),
-                      ("topic", "TEXT DEFAULT ''")],
+                      ("topic", "TEXT DEFAULT ''"), ("cognitive_tag", "TEXT DEFAULT ''")],
         "exams": [("class_name", "TEXT DEFAULT ''"), ("num_theory", "INTEGER DEFAULT 0"),
                   ("obj_marks", "INTEGER DEFAULT 1"), ("archived", "INTEGER DEFAULT 0")],
         "attempts": [("theory_score", "REAL"), ("theory_max", "REAL DEFAULT 0"),
                      ("theory_marked", "INTEGER DEFAULT 1"), ("marked_by", "INTEGER"), ("marked_at", "TEXT"), ("result_published", "INTEGER DEFAULT 0")],
-        "answers": [("text_answer", "TEXT"), ("awarded", "REAL")],
+        "answers": [("text_answer", "TEXT"), ("awarded", "REAL"), ("seconds_spent", "REAL")],
     }
     for table, columns in new_columns.items():
         have = [r["name"] for r in conn.execute(f"PRAGMA table_info({table})")]

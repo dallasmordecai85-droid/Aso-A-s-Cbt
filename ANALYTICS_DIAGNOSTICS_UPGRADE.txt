@@ -1,0 +1,39 @@
+ASO A's CBT Exam Prep — Diagnostic Analytics Upgrade
+
+What's included
+- Question point-biserial discrimination, distractor concentration flags and optional time-per-question reporting.
+- Student × topic mastery heatmap with row and column averages.
+- Cross-exam student trajectories, rolling 3-assessment average and early-warning rules.
+- Bloom-style cognitive skill breakdown; questions can be tagged while editing or via the question upload sheet's cognitive_tag column.
+- Weak-topic remedial question-set preview using unused bank questions; teacher confirms the selected questions through the existing exam creation flow.
+- Classroom review / print view for questions below 50% accuracy.
+- Rule-based plain-English teaching takeaways.
+
+Database changes (automatic, additive)
+- questions.cognitive_tag TEXT DEFAULT ''
+- answers.seconds_spent REAL
+Existing databases are migrated by database.init_db() using ALTER TABLE only. Existing records are not deleted.
+
+Question upload columns
+Existing columns remain supported. Add optional topic and cognitive_tag columns. Supported cognitive_tag values:
+Recall/Definition; Comprehension; Application/Calculation; Analysis.
+
+Important interpretation notes
+- Point-biserial is suppressed when fewer than 3 valid observations or no variation exists; small cohorts should not be used for high-stakes item decisions.
+- The strong/weak discrimination interpretation is a diagnostic signal, not proof of an incorrect answer key.
+- Distractor consensus is calculated as the share of wrong option selections accounted for by the most-selected wrong option. At least 10 students are required for the prominent quality alert.
+- Time analytics require seconds_spent values. The schema and API accept them, but the existing exam page does not yet actively send per-question elapsed time. Until that front-end timer is connected, timing will display as unavailable rather than inventing values.
+- Early-warning rushed-completion checks are only meaningful where started_at/submitted_at are present. Skip rates are derived from question_order versus saved answers.
+- Remedial quiz builder previews available unused questions; it does not silently publish a new exam. Teachers confirm through the existing exam workflow.
+- The dashboard should be used as formative support. Alerts are not diagnoses and must be reviewed in context.
+
+Access
+Open a teacher exam report, then choose “Open Diagnostic Learning Analytics”.
+
+PER-QUESTION TIMING CONNECTION
+- The exam page now measures foreground time spent on each question, including time across revisits during the same attempt.
+- Timing is persisted every 10 seconds, when the student changes question, when an answer is saved, and before submission.
+- Existing answers.seconds_spent is reused; no additional schema migration is required for this timer connection.
+- Time is cumulative per question and the backend keeps the maximum recorded cumulative value to avoid double-counting repeated saves.
+- The browser visibility rule still auto-submits when the page is hidden, so background time is not intentionally counted as active question time.
+- Older attempts without recorded per-question time remain unavailable; the system does not invent historical timing.

@@ -35,11 +35,11 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="ASO_AS_CBT_EXAM_PREP",
+    name="CBT_Portal",
     debug=False,
     strip=False,
     upx=False,
     console=True,                       # the window shows the address and stays open while the portal runs
-    icon="asoas.ico" if os.path.exists("asoas.ico") else None,
+    icon="portal.ico" if os.path.exists("portal.ico") else None,
 )
-coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="ASO_AS_CBT_EXAM_PREP")
+coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="CBT_Portal")

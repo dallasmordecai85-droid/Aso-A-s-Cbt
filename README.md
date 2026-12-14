@@ -115,10 +115,23 @@ Back up `cbt.db` regularly. Set a private key with the CBT_SECRET environment va
 
 
 ## Student identity photos and worked solutions (upgrade)
-- Admins can upload a student's identity/passport photo from **Students → Edit student** (JPG/JPEG/PNG/WEBP, max 5 MB).
-- The photo is stored in the data folder (`student_photos`) separately from the program files and is displayed on the exam-taking screen with the student's name, username, and class.
-- Objective questions have a **Worked solution / explanation** field in the question editor. Students see it only after the teacher releases the result/review. Use it to show calculation steps, formulas, substitutions, units, and reasoning—not just the correct letter. Objective CSV uploads also accept a `guide` column.
-- Existing databases are migrated by adding the photo-path column; existing student records and results are not deleted. Back up the database before upgrading.
+- Admins can upload a student's identity/passport photo from Students → Edit student (JPG/JPEG/PNG/WEBP, max 5 MB).
+- The photo is stored in data/student_photos separately from the program files and shown on the exam-taking screen with the student's name, username, and class.
+- Objective questions have a Worked solution / explanation field in the question editor. Students see it only after the teacher releases the result/review. Use it to show calculation steps, formulas, substitutions, units, and reasoning—not just the correct letter. Objective CSV uploads also accept a `guide` column.
+- Existing databases are migrated by adding the photo-path column; existing records and results are not deleted. Back up the database before upgrading.
 
 ## Native Windows desktop window
 Use `build_windows_desktop.bat` to package the portal into a native desktop window. It still allows students to connect over the same local network. The persistent `data` folder is kept separate from app code.
+
+## Analytics Intelligence upgrade (December 2026)
+The teacher Analytics page now links to **Analytics Intelligence**, a cross-exam view with:
+- Topic mastery aggregated across submitted objective responses (based on the question's topic tag).
+- Student growth history (first score, latest score, overall average, and number of assessments).
+- Early-support signals for recent average below 50% and/or a drop of 15 percentage points over recent assessments. These are prompts for review, not student labels.
+- A teacher intervention log: assign a support action, topic and optional review date; update status (Planned / In progress / Completed) and record the reassessment outcome.
+- Subject-teacher scope is enforced for both analytics and intervention records.
+The intervention records are stored in a new SQLite table created during the normal database initialization; existing records are preserved.
+
+
+## Hosting on Render
+See `RENDER_DEPLOYMENT_GUIDE.md`. The included `render.yaml` configures Gunicorn and a persistent disk for SQLite data and uploads. A paid Render web service is required for this SQLite deployment.

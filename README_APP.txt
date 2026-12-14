@@ -4,7 +4,7 @@ CBT PORTAL - STAND-ALONE APP
 You do NOT need Python, PyCharm or an internet connection to run this app.
 
 START
-1. Double-click the app EXE. The portal opens in its own desktop window (no separate browser needed).
+1. Double-click  CBT_Portal.exe  (a black window opens and your browser shows the login page).
 2. Log in as  admin  with the password  admin123  and change the password straight away.
 3. Keep the black window open while students are writing. Closing it stops the portal.
 
@@ -17,14 +17,14 @@ LET STUDENTS CONNECT (first time only)
 3. Students must be on the same WiFi / router as this computer. No internet is needed.
 
 YOUR DATA
-- Everything is kept in the folder  data  next to ASO_AS_CBT_EXAM_PREP.exe:
+- Everything is kept in the folder  data  next to CBT_Portal.exe:
      cbt.db      all students, questions, exams and results
      backups     automatic copies of cbt.db, made every few hours
      secret.key  keeps logins private - do not share it
 - Back up the data folder, or use "Download a backup now" on the Dashboard, and keep a copy on a flash drive.
 
 MOVE TO ANOTHER COMPUTER
-- Copy the whole ASO_AS_CBT_EXAM_PREP folder. To keep your data, copy the data folder too.
+- Copy the whole CBT_Portal folder. To keep your data, copy the data folder too.
 
 UPDATE TO A NEWER VERSION
 - Replace everything EXCEPT the folder  data . Your students, questions and results stay.
@@ -44,6 +44,6 @@ NEW IN THIS UPDATE
 
 NATIVE WINDOWS DESKTOP BUILD
 ========================
-To build the desktop-window edition from source, double-click build_windows_desktop.bat. This creates dist\ASO_AS_CBT_EXAM_PREP with the native app executable. The app uses a WebView2 window and still serves the exam portal to students over the local network.
+To build the desktop-window edition from source, double-click build_windows_desktop.bat. This creates dist\CBT_Portal with the native app executable. The app uses a WebView2 window and still serves the exam portal to students over the local network.
 
 Keep the data folder next to the executable. Do not delete or overwrite it during updates.

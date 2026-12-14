@@ -7,7 +7,7 @@ import statistics
 from datetime import datetime
 
 import pandas as pd
-from flask import Blueprint, abort, render_template, request, send_file, url_for
+from flask import Blueprint, abort, render_template, request, send_file, url_for, redirect, session
 
 from database import get_db
 from marking import finalize_expired
@@ -568,3 +568,205 @@ def compare():
     conn.close()
     return render_template("analytics_compare.html", subjects=subjects, classes=classes, subject_id=subject_id,
                            class_name=class_name, exams=exams, by_class=by_class, pass_mark=pass_mark)
+
+
+@bp.route("/teacher/analytics/insights", methods=["GET", "POST"])
+@login_required("teacher")
+def insights():
+    """Cross-exam topic mastery, growth, early-warning indicators and teacher interventions."""
+    conn = get_db()
+    finalize_expired(conn)
+    allowed = teacher_subjects(conn)
+    subjects = conn.execute("SELECT * FROM subjects ORDER BY name").fetchall()
+    if allowed is not None:
+        subjects = [s for s in subjects if s["id"] in allowed]
+    subject_id = request.args.get("subject", type=int) or request.form.get("subject", type=int)
+    if subject_id and allowed is not None and subject_id not in allowed:
+        conn.close(); abort(403)
+    if request.method == "POST":
+        student_id = request.form.get("student_id", type=int)
+        action = request.form.get("action", "").strip()
+        topic = request.form.get("topic", "").strip()
+        review_date = request.form.get("review_date", "").strip()
+        if student_id and subject_id and action:
+            conn.execute("INSERT INTO analytics_interventions(student_id,subject_id,topic,action,status,created_at,review_date,teacher_id) VALUES(?,?,?,?,?,?,?,?)",
+                         (student_id, subject_id, topic, action, "Planned", now().strftime(FMT), review_date, session["user_id"]))
+            conn.commit()
+        conn.close()
+        return redirect(url_for("analytics.insights", subject=subject_id))
+
+    # Submitted attempts only; teacher visibility is limited to assigned subjects.
+    sql = """SELECT a.id attempt_id,a.user_id,a.score,a.total,a.theory_score,a.theory_max,a.theory_marked,a.submitted_at,
+                    e.id exam_id,e.subject_id,e.title,e.title exam_title,e.obj_marks,e.class_name,s.name subject,u.full_name,u.username,u.class_name student_class,a.question_order
+             FROM attempts a JOIN exams e ON e.id=a.exam_id JOIN subjects s ON s.id=e.subject_id JOIN users u ON u.id=a.user_id
+             WHERE a.submitted_at IS NOT NULL AND u.role='student'"""
+    args=[]
+    if allowed is not None:
+        sql += " AND e.subject_id IN (%s)" % (",".join("?"*len(allowed)) if allowed else "NULL")
+        args += allowed
+    if subject_id:
+        sql += " AND e.subject_id=?"; args.append(subject_id)
+    sql += " ORDER BY a.submitted_at ASC,a.id ASC"
+    attempts = conn.execute(sql,args).fetchall()
+    student_history = {}
+    for row in attempts:
+        r = summarise(row)
+        if r["percentage"] is None: continue
+        student_history.setdefault(row["user_id"], []).append({"pct":r["percentage"],"date":row["submitted_at"],"title":row["exam_title"],"subject":row["subject"],"class":row["student_class"]})
+    growth=[]; alerts=[]
+    for uid, history in student_history.items():
+        u=history[-1]
+        recent=history[-3:]
+        avg=round(statistics.fmean(x["pct"] for x in recent),1)
+        trend=round(recent[-1]["pct"]-recent[0]["pct"],1) if len(recent)>1 else 0
+        reasons=[]
+        if avg < 50: reasons.append("Recent average below 50%")
+        if len(recent)>=2 and trend <= -15: reasons.append("Sharp score decline")
+        if reasons: alerts.append({"id":uid,"name":(conn.execute("SELECT full_name,username,class_name FROM users WHERE id=?",(uid,)).fetchone()["full_name"] or conn.execute("SELECT username FROM users WHERE id=?",(uid,)).fetchone()["username"]),"class":u["class"],"avg":avg,"trend":trend,"n":len(history),"reasons":reasons})
+        growth.append({"id":uid,"name":(conn.execute("SELECT full_name,username FROM users WHERE id=?",(uid,)).fetchone()["full_name"] or conn.execute("SELECT username FROM users WHERE id=?",(uid,)).fetchone()["username"]),"class":u["class"],"count":len(history),"avg":round(statistics.fmean(x["pct"] for x in history),1),"first":history[0]["pct"],"latest":history[-1]["pct"],"change":round(history[-1]["pct"]-history[0]["pct"],1),"history":history[-8:]})
+    growth.sort(key=lambda x:(-x["change"],x["name"].lower()))
+    alerts.sort(key=lambda x:(x["avg"],x["name"].lower()))
+
+    # Aggregate topic results from the actual questions students received.
+    topic_acc={}
+    for row in attempts:
+        try: order=json.loads(row["question_order"] or "[]")
+        except (TypeError,ValueError): order=[]
+        qids=[item.get("q") for item in order if not item.get("t") and item.get("q")]
+        if not qids: continue
+        ans=conn.execute("SELECT question_id,chosen FROM answers WHERE attempt_id=?",(row["attempt_id"])) .fetchall()
+        answer_map={a["question_id"]:a["chosen"] for a in ans}
+        qs=conn.execute("SELECT id,topic,correct FROM questions WHERE id IN (%s)" % ",".join("?"*len(qids)),qids).fetchall()
+        for q in qs:
+            topic=(q["topic"] or "Uncategorized"); t=topic_acc.setdefault(topic,{"topic":topic,"seen":0,"correct":0,"student_ids":set()})
+            t["seen"]+=1; t["student_ids"].add(row["user_id"]); t["correct"]+=int(answer_map.get(q["id"])==q["correct"])
+    topic_rows=[{"topic":t["topic"],"seen":t["seen"],"students":len(t["student_ids"]),"pct":round(t["correct"]/t["seen"]*100,1) if t["seen"] else 0} for t in topic_acc.values()]
+    topic_rows.sort(key=lambda t:(t["pct"],t["topic"].lower()))
+    interventions_sql="SELECT i.*,u.full_name,u.username,u.class_name,s.name subject FROM analytics_interventions i JOIN users u ON u.id=i.student_id JOIN subjects s ON s.id=i.subject_id WHERE 1=1"
+    iv_args=[]
+    if allowed is not None:
+        interventions_sql += " AND i.subject_id IN (%s)" % (",".join("?"*len(allowed)) if allowed else "NULL"); iv_args += allowed
+    if subject_id:
+        interventions_sql += " AND i.subject_id=?"; iv_args.append(subject_id)
+    interventions_sql += " ORDER BY CASE i.status WHEN 'Planned' THEN 0 WHEN 'In progress' THEN 1 ELSE 2 END, i.id DESC"
+    interventions=conn.execute(interventions_sql,iv_args).fetchall()
+    students=conn.execute("SELECT id,full_name,username,class_name FROM users WHERE role='student' ORDER BY class_name,full_name").fetchall()
+    if allowed is not None:
+        # Only students who have attempted an exam in an assigned subject are offered.
+        visible_ids=set(student_history); students=[st for st in students if st["id"] in visible_ids]
+    conn.close()
+    return render_template("analytics_insights.html",subjects=subjects,subject_id=subject_id,topics=topic_rows,alerts=alerts,growth=growth,interventions=interventions,students=students)
+
+@bp.route("/teacher/analytics/intervention/<int:intervention_id>/update", methods=["POST"])
+@login_required("teacher")
+def update_intervention(intervention_id):
+    conn=get_db(); allowed=teacher_subjects(conn)
+    row=conn.execute("SELECT subject_id FROM analytics_interventions WHERE id=?",(intervention_id,)).fetchone()
+    if not row: conn.close(); abort(404)
+    if allowed is not None and row["subject_id"] not in allowed: conn.close(); abort(403)
+    status=request.form.get("status", "Planned")
+    if status not in ("Planned","In progress","Completed"): status="Planned"
+    outcome=request.form.get("outcome","").strip()
+    conn.execute("UPDATE analytics_interventions SET status=?,outcome=? WHERE id=?",(status,outcome,intervention_id)); conn.commit(); conn.close()
+    return redirect(url_for("analytics.insights",subject=request.form.get("subject",type=int)))
+
+# Advanced diagnostic dashboard modules
+from analytics_diagnostics import (question_psychometrics, student_topic_matrix,
+    longitudinal_and_alerts, cognitive_breakdown, teaching_takeaways)
+
+
+def diagnostic_payload(conn, exam_id):
+    """Collect exam-level item, topic, cognitive and timing evidence for diagnostics."""
+    exam=conn.execute("SELECT e.*,s.name subject FROM exams e JOIN subjects s ON s.id=e.subject_id WHERE e.id=?",(exam_id,)).fetchone()
+    if not exam:
+        abort(404)
+    allowed_or_403(conn,exam["subject_id"])
+    attempts=exam_attempts(conn,exam_id)
+    attempt_scores={r["attempt_id"]:float(r["percentage"]) for r in attempts if r.get("percentage") is not None}
+    attempt_by_id={r["attempt_id"]:r for r in attempts}
+    observations={}; qmeta={}; topic_records=[]; cognitive_records=[]
+    for r in attempts:
+        try: order=json.loads(r.get("question_order") or "[]")
+        except (TypeError,ValueError): order=[]
+        qids=[int(x.get("q")) for x in order if x.get("q") and not x.get("t")]
+        if not qids: continue
+        answers={a["question_id"]:a for a in conn.execute("SELECT question_id,chosen,seconds_spent FROM answers WHERE attempt_id=?",(r["attempt_id"],))}
+        marks=",".join("?"*len(qids))
+        for q in conn.execute(f"SELECT id,question,topic,correct,cognitive_tag,option_a,option_b,option_c,option_d FROM questions WHERE id IN ({marks})",qids):
+            qmeta[q["id"]]=q
+            a=answers.get(q["id"]); chosen=(a["chosen"] or "").upper() if a else ""
+            ok=chosen==q["correct"]
+            observations.setdefault(q["id"],[]).append({"attempt_id":r["attempt_id"],"chosen":chosen,"is_correct":ok,"seconds_spent":a["seconds_spent"] if a else None})
+            topic=q["topic"] or "Uncategorized"
+            topic_records.append({"student_id":r["user_id"],"student_name":r["full_name"] or r["username"],"topic":topic,"correct":int(ok),"seen":1})
+            cognitive_records.append({"cognitive_tag":q["cognitive_tag"],"correct":int(ok),"seen":1})
+    qrows=[{"id":qid,"text":q["question"],"topic":q["topic"],"correct":q["correct"],"options":{"A":q["option_a"],"B":q["option_b"],"C":q["option_c"],"D":q["option_d"]},"observations":observations.get(qid,[])} for qid,q in qmeta.items()]
+    psych=question_psychometrics(qrows,attempt_scores)
+    matrix=student_topic_matrix(topic_records)
+    topics=[]
+    for i,t in enumerate(matrix["topics"]):
+        vals=[r["values"][i] for r in matrix["rows"] if r["values"][i] is not None]
+        topics.append({"topic":t,"pct":round(sum(vals)/len(vals),1) if vals else None,"students":len(vals)})
+    # Historical trajectory across all submitted exams in the same subject.
+    hist=[]
+    hrows=conn.execute("""SELECT a.id attempt_id,a.user_id,a.score,a.total,a.theory_score,a.theory_max,a.theory_marked,a.submitted_at,
+        e.duration_minutes,e.obj_marks,a.started_at,a.question_order,u.full_name,u.username FROM attempts a JOIN exams e ON e.id=a.exam_id JOIN users u ON u.id=a.user_id
+        WHERE e.subject_id=? AND a.submitted_at IS NOT NULL ORDER BY a.submitted_at""",(exam["subject_id"],)).fetchall()
+    for h in hrows:
+        sm=summarise(h)
+        if sm.get("percentage") is None: continue
+        total_q=conn.execute("SELECT COUNT(*) FROM answers WHERE attempt_id=? AND (chosen IS NOT NULL OR text_answer IS NOT NULL)",(h["attempt_id"],)).fetchone()[0]
+        order_count=0
+        try: order_count=len(json.loads(conn.execute("SELECT question_order FROM attempts WHERE id=?",(h["attempt_id"],)).fetchone()[0] or "[]"))
+        except Exception: pass
+        skip=max(order_count-total_q,0)
+        elapsed=None
+        try: elapsed=max((datetime.strptime(h["submitted_at"],FMT)-datetime.strptime(h["started_at"],FMT)).total_seconds(),0)
+        except (TypeError,ValueError): pass
+        hist.append({"student_id":h["user_id"],"student":h["full_name"] or h["username"],"date":h["submitted_at"],"attempt_id":h["attempt_id"],"percentage":sm["percentage"],"skip_rate":skip/order_count*100 if order_count else None,"duration_seconds":elapsed})
+    valid_times=[x["duration_seconds"] for x in hist if x.get("duration_seconds") is not None]
+    class_median=statistics.median(valid_times) if valid_times else None
+    for item in hist: item["class_median_seconds"]=class_median
+    growth,alerts=longitudinal_and_alerts(hist)
+    cognitive=cognitive_breakdown(cognitive_records)
+    class_pct=statistics.fmean([x for x in attempt_scores.values()]) if attempt_scores else None
+    takeaways=teaching_takeaways(class_pct,topics,psych,alerts)
+    review=[q for q in psych if q["accuracy"] is not None and q["accuracy"]<50]
+    return {"exam":exam,"psychometrics":psych,"matrix":matrix,"topics":topics,"growth":growth,"alerts":alerts,
+            "cognitive":cognitive,"takeaways":takeaways,"review":review}
+
+
+@bp.route("/teacher/analytics/exam/<int:exam_id>/diagnostics")
+@login_required("teacher")
+def diagnostics(exam_id):
+    conn=get_db(); data=diagnostic_payload(conn,exam_id); conn.close()
+    return render_template("analytics_diagnostics.html",**data)
+
+
+@bp.route("/teacher/analytics/exam/<int:exam_id>/classroom-review")
+@login_required("teacher")
+def classroom_review(exam_id):
+    conn=get_db(); data=diagnostic_payload(conn,exam_id); conn.close()
+    return render_template("analytics_classroom_review.html",exam=data["exam"],questions=data["review"])
+
+
+@bp.route("/teacher/analytics/exam/<int:exam_id>/remedial/<path:topic>")
+@login_required("teacher")
+def remedial_quiz(exam_id,topic):
+    """Prepare a 10–15 item targeted question set from unattempted bank items.
+
+    This creates a teacher preview, not a live exam; teacher confirms/creates it through
+    the existing exam workflow so it cannot unexpectedly publish a test to students.
+    """
+    conn=get_db(); exam=conn.execute("SELECT * FROM exams WHERE id=?",(exam_id,)).fetchone()
+    if not exam: conn.close(); abort(404)
+    allowed_or_403(conn,exam["subject_id"])
+    student_ids=[r[0] for r in conn.execute("SELECT DISTINCT user_id FROM attempts WHERE exam_id=?",(exam_id,))]
+    seen=set()
+    if student_ids:
+        marks=",".join("?"*len(student_ids))
+        for row in conn.execute(f"SELECT DISTINCT an.question_id FROM answers an JOIN attempts a ON a.id=an.attempt_id WHERE a.user_id IN ({marks})",student_ids): seen.add(row[0])
+    rows=conn.execute("SELECT * FROM questions WHERE subject_id=? AND class_name=? AND topic=? AND qtype='objective' ORDER BY id",(exam["subject_id"],exam["class_name"] or "",topic)).fetchall()
+    candidates=[dict(r) for r in rows if r["id"] not in seen][:15]
+    conn.close()
+    return render_template("analytics_remedial.html",exam=exam,topic=topic,questions=candidates,minimum=10)

@@ -41,7 +41,7 @@ def teacher_dashboard():
     conn.close()
     return render_template("teacher_dashboard.html", subjects=subjects, pools=pools,
                            exams=exams, n_exams=n_exams, waiting=waiting, nstud=nstud,
-                           address=f"http://{local_ip()}:{request.environ.get('SERVER_PORT', '5000')}")
+                           address=request.host_url.rstrip("/"))
 
 
 @bp.route("/teacher/password", methods=["POST"])

@@ -28,7 +28,7 @@ def upload_questions():
     missing = [c for c in needed if c not in df.columns]
     if missing:
         flash("Missing columns: " + ", ".join(missing) + ". Needed: subject, question, A, B, C, D, answer "
-              "(optional: class, type, marks, guide; guide supports objective worked solutions and theory marking guides). If the file has no subject column, choose the subject in the box.")
+              "(optional: class, type, marks, guide, topic, cognitive_tag; guide supports objective worked solutions and theory marking guides). If the file has no subject column, choose the subject in the box.")
         return redirect(url_for("teacher.teacher_dashboard"))
 
     default_class = clean_class(request.form.get("class_name", ""))
@@ -49,6 +49,7 @@ def upload_questions():
         class_name = clean_class(cell(row, "class")) or default_class
         qtype = normalize_type(cell(row, "type"))
         topic = cell(row, "topic")[:60]
+        cognitive_tag = cell(row, "cognitive_tag")[:40]
         if qtype == "objective":
             answer = cell(row, "answer").upper()[:1]
             opts = [cell(row, c) for c in "abcd"]
@@ -67,18 +68,19 @@ def upload_questions():
             continue
         sid = get_or_create_subject(conn, subject)      # a new subject is created automatically
         dup = conn.execute(
-            "SELECT id, topic FROM questions WHERE subject_id=? AND class_name=? AND qtype=? AND question=?",
+            "SELECT id, topic, cognitive_tag FROM questions WHERE subject_id=? AND class_name=? AND qtype=? AND question=?",
             (sid, class_name, qtype, question)).fetchone()
         if dup:
             skipped += 1
-            if topic and not dup["topic"]:          # same question uploaded again with a topic: fill it in
-                conn.execute("UPDATE questions SET topic=? WHERE id=?", (topic, dup["id"]))
-                topics_set += 1
+            updates=[]; values=[]
+            if topic and not dup["topic"]: updates.append("topic=?"); values.append(topic)
+            if cognitive_tag and not dup["cognitive_tag"]: updates.append("cognitive_tag=?"); values.append(cognitive_tag)
+            if updates: conn.execute("UPDATE questions SET " + ",".join(updates) + " WHERE id=?", (*values,dup["id"]))
             continue
         conn.execute("""INSERT INTO questions
             (subject_id, class_name, question, option_a, option_b, option_c, option_d, correct,
-             qtype, marks, guide, topic) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-                     (sid, class_name, question, *opts, answer, qtype, marks, guide, topic))
+             qtype, marks, guide, topic, cognitive_tag) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                     (sid, class_name, question, *opts, answer, qtype, marks, guide, topic, cognitive_tag))
         added += 1
         theory_added += qtype == "theory"
     conn.commit()
@@ -224,20 +226,21 @@ def edit_question(qid):
         class_name = clean_class(request.form.get("class_name", ""))
         subject_id = request.form.get("subject_id", type=int)
         topic = request.form.get("topic", "").strip()[:60]
+        cognitive_tag = request.form.get("cognitive_tag", "").strip()[:40]
         if q["qtype"] == "theory":
             marks = request.form.get("marks", type=int) or 0
             guide = request.form.get("guide", "").strip()
             ok = question and class_name and subject_id and marks > 0
-            sql = "UPDATE questions SET subject_id=?, class_name=?, question=?, marks=?, guide=?, topic=? WHERE id=?"
-            values = (subject_id, class_name, question, marks, guide, topic, qid)
+            sql = "UPDATE questions SET subject_id=?, class_name=?, question=?, marks=?, guide=?, topic=?, cognitive_tag=? WHERE id=?"
+            values = (subject_id, class_name, question, marks, guide, topic, cognitive_tag, qid)
         else:
             opts = [request.form.get(k, "").strip() for k in ("a", "b", "c", "d")]
             answer = request.form.get("answer", "").upper()[:1]
             guide = request.form.get("guide", "").strip()
             ok = question and class_name and subject_id and all(opts) and answer in list("ABCD")
             sql = """UPDATE questions SET subject_id=?, class_name=?, question=?,
-                     option_a=?, option_b=?, option_c=?, option_d=?, correct=?, guide=?, topic=? WHERE id=?"""
-            values = (subject_id, class_name, question, *opts, answer, guide, topic, qid)
+                     option_a=?, option_b=?, option_c=?, option_d=?, correct=?, guide=?, topic=?, cognitive_tag=? WHERE id=?"""
+            values = (subject_id, class_name, question, *opts, answer, guide, topic, cognitive_tag, qid)
         if not ok:
             flash("Fill in every box (the subject, class, question and the rest).")
         else:
